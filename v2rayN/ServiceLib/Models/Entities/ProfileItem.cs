@@ -1,5 +1,6 @@
 namespace ServiceLib.Models.Entities;
 
+[Serializable]
 public class ProfileItem
 {
     private ProtocolExtraItem? _protocolExtraCache;
@@ -65,7 +66,7 @@ public class ProfileItem
 
     public bool IsValid()
     {
-        if (IsComplex() || ConfigType == EConfigType.Outbound)
+        if (IsComplex())
         {
             return true;
         }

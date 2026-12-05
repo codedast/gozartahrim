@@ -1,49 +1,49 @@
 namespace ServiceLib.ViewModels;
 
-public partial class AddGroupServerViewModel : MyReactiveObject, ICloseable
+public class AddGroupServerViewModel : MyReactiveObject, ICloseable
 {
     public event EventHandler? RequestClose;
 
     [Reactive]
-    public partial ProfileItem SelectedSource { get; set; }
+    public ProfileItem SelectedSource { get; set; }
 
     [Reactive]
-    public partial ProfileItem SelectedChild { get; set; }
+    public ProfileItem SelectedChild { get; set; }
 
     [Reactive]
-    public partial IList<ProfileItem> SelectedChildren { get; set; }
+    public IList<ProfileItem> SelectedChildren { get; set; }
 
     [Reactive]
-    public partial string? CoreType { get; set; }
+    public string? CoreType { get; set; }
 
     [Reactive]
-    public partial string? PolicyGroupType { get; set; }
+    public string? PolicyGroupType { get; set; }
 
     [Reactive]
-    public partial SubItem? SelectedSubItem { get; set; }
+    public SubItem? SelectedSubItem { get; set; }
 
     [Reactive]
-    public partial string? Filter { get; set; }
+    public string? Filter { get; set; }
 
-    public BulkObservableCollection<SubItem> SubItems { get; } = [];
+    public IObservableCollection<SubItem> SubItems { get; } = new ObservableCollectionExtended<SubItem>();
 
-    public BulkObservableCollection<ProfileItem> ChildItemsObs { get; } = [];
+    public IObservableCollection<ProfileItem> ChildItemsObs { get; } = new ObservableCollectionExtended<ProfileItem>();
 
-    public BulkObservableCollection<ProfileItem> AllProfilePreviewItemsObs { get; } = [];
+    public IObservableCollection<ProfileItem> AllProfilePreviewItemsObs { get; } = new ObservableCollectionExtended<ProfileItem>();
 
-    public ReactiveCommand<RxVoid, RxVoid> AddCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RemoveCmd { get; }
+    public ReactiveCommand<Unit, Unit> AddCmd { get; }
+    public ReactiveCommand<Unit, Unit> RemoveCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> MoveTopCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveUpCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveDownCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveBottomCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveTopCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveUpCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveDownCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveBottomCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> SaveCmd { get; }
+    public ReactiveCommand<Unit, Unit> SaveCmd { get; }
 
     public AddGroupServerViewModel(ProfileItem profileItem)
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         var canEditRemove = this.WhenAnyValue(
             x => x.SelectedChild,
@@ -97,14 +97,14 @@ public partial class AddGroupServerViewModel : MyReactiveObject, ICloseable
             _ => ResUI.TbLeastPing,
         };
 
-        var subs = await ConfigDbQuery.SubItems();
+        var subs = await AppManager.Instance.SubItems();
         subs.Add(new SubItem());
         SubItems.AddRange(subs);
         SelectedSubItem = SubItems.FirstOrDefault(s => s.Id == protocolExtra?.SubChildItems);
         Filter = protocolExtra?.Filter;
 
         var childIndexIds = Utils.String2List(protocolExtra?.ChildItems) ?? [];
-        var childItemList = await ConfigDbQuery.GetProfileItemsOrderedByIndexIds(childIndexIds);
+        var childItemList = await AppManager.Instance.GetProfileItemsOrderedByIndexIds(childIndexIds);
         ChildItemsObs.AddRange(childItemList);
     }
 
@@ -218,7 +218,8 @@ public partial class AddGroupServerViewModel : MyReactiveObject, ICloseable
 
     public async Task UpdatePreviewList()
     {
-        AllProfilePreviewItemsObs.ReplaceRange(await GroupProfileManager.GetChildProfileItemsByProtocolExtra(GetUpdatedProtocolExtra()));
+        AllProfilePreviewItemsObs.Clear();
+        AllProfilePreviewItemsObs.AddRange(await GroupProfileManager.GetChildProfileItemsByProtocolExtra(GetUpdatedProtocolExtra()));
     }
 
     private async Task SaveServerAsync()
@@ -245,7 +246,7 @@ public partial class AddGroupServerViewModel : MyReactiveObject, ICloseable
 
         SelectedSource.SetProtocolExtra(protocolExtra);
 
-        if (await ConfigDbHandler.AddServerCommon(SelectedSource) == 0)
+        if (await ConfigHandler.AddServerCommon(_config, SelectedSource) == 0)
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
             RequestClose?.Invoke(this, EventArgs.Empty);

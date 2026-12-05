@@ -21,27 +21,26 @@ public partial class CoreConfigSingboxService
                 };
                 _coreConfig.inbounds.Add(inbound);
 
-                var inboundConf = _config.Inbound.First();
                 inbound.listen_port = listenPort;
 
-                if (inboundConf.SecondLocalPortEnabled)
+                if (_config.Inbound.First().SecondLocalPortEnabled)
                 {
                     var inbound2 = BuildInbound(inbound, EInboundProtocol.socks2, true);
                     _coreConfig.inbounds.Add(inbound2);
                 }
 
-                if (inboundConf.AllowLANConn)
+                if (_config.Inbound.First().AllowLANConn)
                 {
-                    if (inboundConf.NewPort4LAN)
+                    if (_config.Inbound.First().NewPort4LAN)
                     {
                         var inbound3 = BuildInbound(inbound, EInboundProtocol.socks3, true);
                         inbound3.listen = listen;
                         _coreConfig.inbounds.Add(inbound3);
 
                         //auth
-                        if (inboundConf.User.IsNotEmpty() && inboundConf.Pass.IsNotEmpty())
+                        if (_config.Inbound.First().User.IsNotEmpty() && _config.Inbound.First().Pass.IsNotEmpty())
                         {
-                            inbound3.users = new() { new() { username = inboundConf.User, password = inboundConf.Pass } };
+                            inbound3.users = new() { new() { username = _config.Inbound.First().User, password = _config.Inbound.First().Pass } };
                         }
                     }
                     else
@@ -63,21 +62,14 @@ public partial class CoreConfigSingboxService
                 }
 
                 var tunInbound = JsonUtils.Deserialize<Inbound4Sbox>(EmbedUtils.GetEmbedText(Global.TunSingboxInboundFileName)) ?? new Inbound4Sbox { };
-                tunInbound.interface_name = context.IsMacOS ? null : "singbox_tun";
+                tunInbound.interface_name = context.IsMacOS ? $"utun{new Random().Next(99)}" : "singbox_tun";
                 tunInbound.mtu = _config.TunModeItem.Mtu;
                 tunInbound.auto_route = _config.TunModeItem.AutoRoute;
                 tunInbound.strict_route = _config.TunModeItem.StrictRoute;
                 tunInbound.stack = _config.TunModeItem.Stack;
-                tunInbound.dns_mode = _config.TunModeItem.DnsMode == Global.TunDnsModeDefault
-                    ? null
-                    : _config.TunModeItem.DnsMode.NullIfEmpty();
-
-                var address = _config.TunModeItem.IPv4Address.NullIfEmpty() ?? Global.TunIPv4Address.First();
-                tunInbound.address = [address];
-                if (_config.TunModeItem.EnableIPv6Address == true)
+                if (_config.TunModeItem.EnableIPv6Address == false)
                 {
-                    var address6 = _config.TunModeItem.IPv6Address.NullIfEmpty() ?? Global.TunIPv6Address.First();
-                    tunInbound.address.Add(address6);
+                    tunInbound.address = ["172.18.0.1/30"];
                 }
                 tunInbound.route_exclude_address = _config.TunModeItem.RouteExcludeAddress;
 

@@ -14,7 +14,7 @@ public class NodeValidator
 {
     // Static validator rules
     private static readonly HashSet<string> SingboxUnsupportedTransports =
-        [nameof(ETransport.kcp), nameof(ETransport.xhttp), nameof(ETransport.xdrive)];
+        [nameof(ETransport.kcp), nameof(ETransport.xhttp)];
 
     private static readonly HashSet<EConfigType> SingboxTransportSupportedProtocols =
         [EConfigType.VMess, EConfigType.VLESS, EConfigType.Trojan, EConfigType.Shadowsocks];
@@ -33,15 +33,6 @@ public class NodeValidator
     {
         if (item.ConfigType is EConfigType.Custom)
         {
-            return;
-        }
-
-        if (item.ConfigType is EConfigType.Outbound)
-        {
-            if (item.CoreType != coreType)
-            {
-                v.Error(string.Format(ResUI.MsgCoreNotSupportProtocol, coreType.ToString(), item.ConfigType));
-            }
             return;
         }
 
@@ -115,10 +106,10 @@ public class NodeValidator
 
         if (item.GetNetwork() is nameof(ETransport.ws)
             && item.EchConfigList.IsNullOrEmpty()
-            && item.GetAlpn()?.FirstOrDefault() is "h3" or "h2")
+            && item.GetAlpn()?.FirstOrDefault() == "h3")
         {
             v.Warning(
-                $"WebSocket but ALPN is set to {item.Alpn}, the core may ignore the ALPN setting or cause unexpected issues.");
+                "WebSocket but ALPN is set to h3, the core may ignore the ALPN setting or cause unexpected issues.");
         }
 
         // TLS & Security
@@ -131,6 +122,14 @@ public class NodeValidator
                 isCertProvided = false;
             }
 
+            // Check for deprecated allowInsecure property when TLS is enabled
+            if (item.GetAllowInsecure()
+                && item.Cert.IsNullOrEmpty()
+                && item.CertSha.IsNullOrEmpty())
+            {
+                v.Warning(ResUI.MsgAllowInsecureDeprecated);
+            }
+
             if ((coreType == ECoreType.Xray
                 && item.GetAllowInsecure()
                 && !isCertProvided
@@ -139,10 +138,6 @@ public class NodeValidator
                     && item.GetAllowInsecure()
                     && !isCertProvided))
             {
-                if (coreType == ECoreType.Xray)
-                {
-                    v.Warning(ResUI.MsgAllowInsecureDeprecated);
-                }
                 v.Warning(ResUI.MsgInsecureConfiguration);
             }
         }
@@ -172,7 +167,7 @@ public class NodeValidator
 
     private static string? ValidateSingboxTransport(EConfigType configType, string net)
     {
-        // sing-box does not support xhttp / kcp / xdrive transports
+        // sing-box does not support xhttp / kcp transports
         if (SingboxUnsupportedTransports.Contains(net))
         {
             return string.Format(ResUI.MsgCoreNotSupportNetwork, nameof(ECoreType.sing_box), net);

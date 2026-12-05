@@ -1,268 +1,129 @@
+using System.Net.Http.Headers;
+
 namespace ServiceLib.Services;
 
 /// <summary>
-///     Download
+/// Download
 /// </summary>
-public class DownloadService : IDisposable
+public class DownloadService
 {
-    private static readonly string _tag = "DownloadService";
-
-    public HttpMessageHandler Handler { get; init; } = HttpClientHelper.Instance.DirectHandler;
-
-    public bool DisposeHandler { get; init; } = false;
-
-    public DownloaderHelper DownloaderHelper
-    {
-        get
-        {
-            field ??= new DownloaderHelper
-            {
-                Handler = Handler,
-                DisposeHandler = false,
-            };
-            return field;
-        }
-    }
-
     public event EventHandler<UpdateResult>? UpdateCompleted;
 
     public event ErrorEventHandler? Error;
 
-    public static async Task<DownloadService> CreateDownloadServiceWithCheck(bool preferProxy = true)
-    {
-        var webProxy = await CheckProxy(preferProxy);
-        var cookieContainer = new CookieContainer();
-        if (webProxy is not null)
-        {
-            return new DownloadService
-            {
-                Handler = HttpClientHelper.CreateProxySocketsHttpHandler(webProxy, cookieContainer),
-                DisposeHandler = true,
-            };
-        }
-        return new DownloadService
-        {
-            Handler = HttpClientHelper.CreateSocketsHttpHandler(false, cookieContainer),
-            DisposeHandler = true,
-        };
-    }
-
-    public static DownloadService CreateDownloadServiceWithFallback(bool preferProxy = true)
-    {
-        return new DownloadService
-        {
-            Handler = HttpClientHelper.Instance.CreateFallbackHandler(preferProxy, new()),
-            DisposeHandler = true,
-        };
-    }
+    private static readonly string _tag = "DownloadService";
 
     /// <summary>
-    ///     Downloads data with the specified proxy and reports progress messages.
+    /// Downloads data with the specified proxy and reports progress messages.
     /// </summary>
-    public async Task<int> DownloadDataAsync(string url, Func<bool, string, Task> updateFunc,
-        CancellationToken cancellationToken = default)
+    public async Task<int> DownloadDataAsync(string url, IWebProxy webProxy, int downloadTimeout, Func<bool, string, Task> updateFunc)
     {
         try
         {
-            await DownloaderHelper.DownloadDataAsync4Speed(
-                url,
-                OnProgress,
-                cancellationToken);
+            var progress = new Progress<string>();
+            progress.ProgressChanged += (sender, value) => updateFunc?.Invoke(false, $"{value}");
 
-            void OnProgress(string message)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                updateFunc.Invoke(false, $"{message}");
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
+            await DownloaderHelper.Instance.DownloadDataAsync4Speed(webProxy,
+                  url,
+                  progress,
+                  downloadTimeout);
         }
         catch (Exception ex)
         {
-            await updateFunc.Invoke(false, ex.Message);
+            await updateFunc?.Invoke(false, ex.Message);
             if (ex.InnerException != null)
             {
-                await updateFunc.Invoke(false, ex.InnerException.Message);
+                await updateFunc?.Invoke(false, ex.InnerException.Message);
             }
         }
         return 0;
     }
 
     /// <summary>
-    ///     Downloads a file and reports progress through events.
+    /// Downloads a file and reports progress through events.
     /// </summary>
-    public async Task DownloadFileAsync(FileDownloadRequest request, CancellationToken cancellationToken = default)
+    public async Task DownloadFileAsync(string url, string fileName, bool blProxy, int downloadTimeout)
     {
         try
         {
-            UpdateCompleted?.Invoke(this, new UpdateResult(false, $"{ResUI.Downloading}   {request.FileUrl}"));
+            UpdateCompleted?.Invoke(this, new UpdateResult(false, $"{ResUI.Downloading}   {url}"));
 
-            Exception? downloadError = null;
+            var progress = new Progress<double>();
+            progress.ProgressChanged += (sender, value) => UpdateCompleted?.Invoke(this, new UpdateResult(value > 100, $"...{value}%"));
 
-            await DownloaderHelper.DownloadFileAsync(
-                request,
-                OnProgress,
-                cancellationToken);
-
-            if (downloadError != null)
-            {
-                Logging.SaveLog(_tag, downloadError);
-                Error?.Invoke(this, new ErrorEventArgs(downloadError));
-            }
-
-            void OnProgress(FileDownloadState state)
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return;
-                }
-                if (state.Error != null)
-                {
-                    downloadError = state.Error;
-                    return;
-                }
-
-                var speedText = $"{Utils.HumanFy((long)state.SpeedBytesPerSecond / 1024)}/s";
-                var progressText = $"{Utils.HumanFy(state.DownloadedBytes / 1024)}/{Utils.HumanFy(state.TotalBytes / 1024)}";
-
-                UpdateCompleted?.Invoke(this,
-                    new UpdateResult(state.Completed, $"{speedText} | {progressText}"));
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
+            var webProxy = await GetWebProxy(blProxy);
+            await DownloaderHelper.Instance.DownloadFileAsync(webProxy,
+                url,
+                fileName,
+                progress,
+                downloadTimeout);
         }
         catch (Exception ex)
         {
             Logging.SaveLog(_tag, ex);
+
             Error?.Invoke(this, new ErrorEventArgs(ex));
-        }
-    }
-
-    public async Task DownloadSmallFilesAsync(List<FileDownloadRequest> requests,
-        CancellationToken cancellationToken = default)
-    {
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Exception? firstError = null;
-
-        try
-        {
-            UpdateCompleted?.Invoke(this, new UpdateResult(false, $"{ResUI.Downloading} 0/{requests.Count}"));
-
-            await DownloaderHelper.DownloadSmallFilesAsync(
-                requests,
-                OnProgress,
-                linkedCts.Token);
-
-            if (firstError != null)
+            if (ex.InnerException != null)
             {
-                Logging.SaveLog(_tag, firstError);
-                Error?.Invoke(this, new ErrorEventArgs(firstError));
+                Error?.Invoke(this, new ErrorEventArgs(ex.InnerException));
             }
-
-            void OnProgress(ReadOnlyMemory<FileDownloadState> states)
-            {
-                if (cancellationToken.IsCancellationRequested || linkedCts.IsCancellationRequested)
-                {
-                    return;
-                }
-                var span = states.Span;
-                var successCount = 0;
-                double totalSpeed = 0;
-                long totalDownloadedBytes = 0;
-                long totalTotalBytes = 0;
-                List<string>? downloadingNames = null;
-
-                foreach (ref readonly var item in span)
-                {
-                    if (item.Error != null)
-                    {
-                        if (Interlocked.CompareExchange(ref firstError, item.Error, null) == null)
-                        {
-                            linkedCts.Cancel();
-                        }
-                        continue;
-                    }
-
-                    if (item.Completed)
-                    {
-                        successCount++;
-                    }
-                    else if (item.TotalBytes > 0)
-                    {
-                        totalSpeed += item.SpeedBytesPerSecond;
-                        totalDownloadedBytes += item.DownloadedBytes;
-                        totalTotalBytes += item.TotalBytes;
-                        downloadingNames ??= new List<string>(span.Length);
-                        downloadingNames.Add(item.Request.FileName);
-                    }
-                }
-
-                var allSuccess = successCount == span.Length;
-                var downloadingFileName = downloadingNames != null ? string.Join(", ", downloadingNames) : string.Empty;
-
-                UpdateCompleted?.Invoke(this,
-                    new UpdateResult(allSuccess,
-                        $"{successCount}/{span.Length} | {Utils.HumanFy((long)totalSpeed / 1024)}/s {Utils.HumanFy(totalDownloadedBytes / 1024)}/{Utils.HumanFy(totalTotalBytes / 1024)} {downloadingFileName}"));
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (OperationCanceledException) when (linkedCts.IsCancellationRequested && firstError != null)
-        {
-            Logging.SaveLog(_tag, firstError);
-            Error?.Invoke(this, new ErrorEventArgs(firstError));
-        }
-        catch (Exception ex)
-        {
-            Logging.SaveLog(_tag, ex);
-            Error?.Invoke(this, new ErrorEventArgs(ex));
         }
     }
 
     /// <summary>
-    ///     Gets redirect target URL without following redirects automatically.
+    /// Gets redirect target URL without following redirects automatically.
     /// </summary>
-    public async Task<string?> GetFinalUrlAsync(string url, CancellationToken cancellationToken = default)
+    public async Task<string?> UrlRedirectAsync(string url, bool blProxy)
     {
-        using var client = new HttpClient(GetHandler(), false);
-        using var response = await client.GetAsync(url, cancellationToken);
-
-        var originalUri = new Uri(url);
-        var finalUri = response.RequestMessage?.RequestUri;
-        if (finalUri is not null && !Uri.Equals(originalUri, finalUri))
+        var webRequestHandler = new SocketsHttpHandler
         {
-            return finalUri.ToString();
+            AllowAutoRedirect = false,
+            Proxy = await GetWebProxy(blProxy)
+        };
+        var certificateChainPolicy = CertPemManager.Instance.BuildCertificateChainPolicy();
+        if (certificateChainPolicy != null)
+        {
+            webRequestHandler.SslOptions.CertificateChainPolicy = certificateChainPolicy;
+            webRequestHandler.SslOptions.RemoteCertificateValidationCallback = null;
         }
+        using var client = new HttpClient(webRequestHandler);
 
-        Error?.Invoke(this, new ErrorEventArgs(new Exception("StatusCode error: " + response.StatusCode)));
-        Logging.SaveLog("StatusCode error: " + url);
-        return null;
+        var response = await client.GetAsync(url);
+        if (response.StatusCode == HttpStatusCode.Redirect && response.Headers.Location is not null)
+        {
+            return response.Headers.Location.ToString();
+        }
+        else
+        {
+            Error?.Invoke(this, new ErrorEventArgs(new Exception("StatusCode error: " + response.StatusCode)));
+            Logging.SaveLog("StatusCode error: " + url);
+            return null;
+        }
     }
 
     /// <summary>
-    ///     Tries to download string content with a specified proxy.
+    /// Tries to download string content using proxy switch setting.
     /// </summary>
-    public async Task<string?> TryDownloadString(string url,
-        CancellationToken cancellationToken = default)
+    public async Task<string?> TryDownloadString(string url, bool blProxy, string userAgent)
     {
+        var webProxy = await GetWebProxy(blProxy);
+        return await TryDownloadString(url, webProxy, userAgent);
+    }
+
+    /// <summary>
+    /// Tries to download string content with a specified proxy.
+    /// </summary>
+    public async Task<string?> TryDownloadString(string url, IWebProxy? webProxy, string userAgent)
+    {
+        var timeout = 15;
         try
         {
-            var result1 = await DownloadStringAsync(url, cancellationToken);
+            var result1 = await DownloadStringAsync(url, webProxy, userAgent, timeout);
             if (result1.IsNotEmpty())
             {
                 return result1;
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
         catch (Exception ex)
         {
             Logging.SaveLog(_tag, ex);
@@ -275,16 +136,12 @@ public class DownloadService : IDisposable
 
         try
         {
-            var result2 = await DownloadStringViaDownloader(url, cancellationToken);
+            var result2 = await DownloadStringViaDownloader(url, webProxy, userAgent, timeout);
             if (result2.IsNotEmpty())
             {
                 return result2;
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
         catch (Exception ex)
         {
             Logging.SaveLog(_tag, ex);
@@ -299,32 +156,48 @@ public class DownloadService : IDisposable
     }
 
     /// <summary>
-    ///     Downloads string content via HttpClient.
+    /// Downloads string content via HttpClient.
     /// </summary>
-    private async Task<string?> DownloadStringAsync(string url,
-        CancellationToken cancellationToken = default)
+    private async Task<string?> DownloadStringAsync(string url, IWebProxy? webProxy, string userAgent, int timeout)
     {
         try
         {
-            using var client = new HttpClient(GetHandler(), false);
-            client.Timeout = Timeout.InfiniteTimeSpan;
+            var connectTimeout = Math.Clamp(timeout / 5, 2, 5);
+            var handler = new SocketsHttpHandler
+            {
+                Proxy = webProxy,
+                UseProxy = webProxy != null,
+                ConnectTimeout = TimeSpan.FromSeconds(connectTimeout)
+            };
+            var certificateChainPolicy = CertPemManager.Instance.BuildCertificateChainPolicy();
+            if (certificateChainPolicy != null)
+            {
+                handler.SslOptions.CertificateChainPolicy = certificateChainPolicy;
+                handler.SslOptions.RemoteCertificateValidationCallback = null;
+            }
 
-            var uri = new Uri(url);
+            using var client = new HttpClient(handler)
+            {
+                Timeout = Timeout.InfiniteTimeSpan
+            };
+
+            if (userAgent.IsNullOrEmpty())
+            {
+                userAgent = Utils.GetVersion(false);
+            }
+            client.DefaultRequestHeaders.UserAgent.TryParseAdd(userAgent);
+
+            Uri uri = new(url);
+            //Authorization Header
             if (uri.UserInfo.IsNotEmpty())
             {
-                client.DefaultRequestHeaders.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Utils.Base64Encode(uri.UserInfo));
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Utils.Base64Encode(uri.UserInfo));
             }
 
-            using var timeoutCts = new CancellationTokenSource();
-            timeoutCts.CancelAfter(Global.ProxyFetch);
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+            using var cts = new CancellationTokenSource();
+            cts.CancelAfter(TimeSpan.FromSeconds(timeout));
 
-            return await client.GetStringAsync(url, linkedCts.Token);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
+            return await client.GetStringAsync(url, cts.Token);
         }
         catch (Exception ex)
         {
@@ -340,21 +213,18 @@ public class DownloadService : IDisposable
     }
 
     /// <summary>
-    ///     Downloads string content via DownloaderHelper.
+    /// Downloads string content via DownloaderHelper.
     /// </summary>
-    private async Task<string?> DownloadStringViaDownloader(string url,
-        CancellationToken cancellationToken = default)
+    private async Task<string?> DownloadStringViaDownloader(string url, IWebProxy? webProxy, string userAgent, int timeout)
     {
         try
         {
-            var result =
-                await DownloaderHelper.DownloadStringAsync(url,
-                    cancellationToken);
+            if (userAgent.IsNullOrEmpty())
+            {
+                userAgent = Utils.GetVersion(false);
+            }
+            var result = await DownloaderHelper.Instance.DownloadStringAsync(webProxy, url, userAgent, timeout);
             return result;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
         }
         catch (Exception ex)
         {
@@ -369,16 +239,16 @@ public class DownloadService : IDisposable
     }
 
     /// <summary>
-    ///     Creates local SOCKS proxy when proxy switch is enabled.
+    /// Creates local SOCKS proxy when proxy switch is enabled.
     /// </summary>
-    public static async Task<WebProxy?> CheckProxy(bool blProxy, CancellationToken cancellationToken = default)
+    private async Task<WebProxy?> GetWebProxy(bool blProxy)
     {
         if (!blProxy)
         {
             return null;
         }
         var port = AppManager.Instance.GetLocalPort(EInboundProtocol.socks);
-        if (!await SocksPortCheck(Global.Loopback, port, cancellationToken))
+        if (await SocketCheck(Global.Loopback, port) == false)
         {
             return null;
         }
@@ -387,83 +257,20 @@ public class DownloadService : IDisposable
     }
 
     /// <summary>
-    ///     Checks whether the specified TCP endpoint is reachable.
+    /// Checks whether the specified TCP endpoint is reachable.
     /// </summary>
-    private static async Task<bool> SocksPortCheck(string ip, int port, CancellationToken cancellationToken = default)
+    private async Task<bool> SocketCheck(string ip, int port)
     {
-        using var rootTimeOutCts = new CancellationTokenSource(Global.LocalFetch);
-        using var rootCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, rootTimeOutCts.Token);
-        var rootToken = rootCts.Token;
-
-        // SOCKS5 client greeting: VER=5, NMETHODS=1, METHOD=0x00 (no auth)
-        ReadOnlyMemory<byte> greeting = new byte[] { 0x05, 0x01, 0x00 };
-        var buf = new byte[2];
-
-        while (!rootToken.IsCancellationRequested)
+        try
         {
-            using var tcp = new TcpClient();
-            using var attemptCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(rootToken, attemptCts.Token);
-            var linkedToken = linkedCts.Token;
-            try
-            {
-                await tcp.ConnectAsync(ip, port, linkedToken);
-                var stream = tcp.GetStream();
-
-                await stream.WriteAsync(greeting, linkedToken);
-
-                var read = await stream.ReadAsync(buf.AsMemory(0, 2), linkedToken);
-
-                // Server selection: VER=5, METHOD=0x00 — proxy is fully ready
-                if (read == 2 && buf[0] == 0x05)
-                {
-                    return true;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                if (!rootToken.IsCancellationRequested)
-                {
-                    continue;
-                }
-                Logging.SaveLog($"SocksPortCheck Timeout waiting for proxy port {port} to be ready.");
-                return false;
-            }
-            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionRefused)
-            {
-                // Connection refused, proxy not ready yet, wait 50ms before retrying
-                try
-                {
-                    await Task.Delay(50, rootToken);
-                }
-                catch (OperationCanceledException)
-                {
-                    Logging.SaveLog($"SocksPortCheck Timeout waiting for proxy port {port} to be ready.");
-                    return false;
-                }
-            }
-            catch
-            {
-                // Ignore other exceptions and continue
-            }
+            IPEndPoint point = new(IPAddress.Parse(ip), port);
+            using Socket? sock = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            await sock.ConnectAsync(point);
+            return true;
         }
-        return false;
-    }
-
-    private HttpMessageHandler GetHandler()
-    {
-        return Handler;
-    }
-
-    public void Dispose()
-    {
-        if (!DisposeHandler)
+        catch (Exception)
         {
-            return;
-        }
-        if (Handler is IDisposable disposableHandler)
-        {
-            disposableHandler.Dispose();
+            return false;
         }
     }
 }

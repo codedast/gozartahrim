@@ -1,32 +1,28 @@
 namespace ServiceLib.ViewModels;
 
-public partial class AddServer2ViewModel : MyReactiveObject, ICloseable
+public class AddServer2ViewModel : MyReactiveObject, ICloseable
 {
     public event EventHandler? RequestClose;
-
-    public Interaction<RxVoid, string?> BrowseConfigFileInteraction { get; } = new();
-
-    [Reactive]
-    public partial ProfileItem SelectedSource { get; set; }
+    public Interaction<Unit, string?> BrowseConfigFileInteraction { get; } = new();
 
     [Reactive]
-    public partial string? CoreType { get; set; }
+    public ProfileItem SelectedSource { get; set; }
 
     [Reactive]
-    public partial bool IsSingboxEndpoint { get; set; }
+    public string? CoreType { get; set; }
 
-    public ReactiveCommand<RxVoid, RxVoid> BrowseServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> EditServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SaveServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> BrowseServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> EditServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> SaveServerCmd { get; }
     public bool IsModified { get; set; }
 
     public AddServer2ViewModel(ProfileItem profileItem)
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         BrowseServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            var fileName = await BrowseConfigFileInteraction.HandleSafe(RxVoid.Default);
+            var fileName = await BrowseConfigFileInteraction.Handle(Unit.Default);
             if (fileName.IsNullOrEmpty())
             {
                 return;
@@ -43,10 +39,7 @@ public partial class AddServer2ViewModel : MyReactiveObject, ICloseable
         });
 
         SelectedSource = profileItem.IndexId.IsNullOrEmpty() ? profileItem : JsonUtils.DeepCopy(profileItem);
-        var coreStr = SelectedSource?.CoreType?.ToString();
-        coreStr = coreStr.IsNullOrEmpty() ? Global.CoreTypes.FirstOrDefault() : coreStr;
-        CoreType = coreStr;
-        IsSingboxEndpoint = SelectedSource?.GetProtocolExtra()?.IsSingboxEndpoint ?? false;
+        CoreType = SelectedSource?.CoreType?.ToString();
     }
 
     private async Task SaveServerAsync()
@@ -64,12 +57,8 @@ public partial class AddServer2ViewModel : MyReactiveObject, ICloseable
             return;
         }
         SelectedSource.CoreType = CoreType.IsNullOrEmpty() ? null : Enum.Parse<ECoreType>(CoreType);
-        SelectedSource.SetProtocolExtra(SelectedSource?.GetProtocolExtra() with
-        {
-            IsSingboxEndpoint = IsSingboxEndpoint ? true : null,
-        });
 
-        if (await ConfigDbHandler.EditCustomServer(SelectedSource) == 0)
+        if (await ConfigHandler.EditCustomServer(_config, SelectedSource) == 0)
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
             RequestClose?.Invoke(this, EventArgs.Empty);
@@ -87,11 +76,10 @@ public partial class AddServer2ViewModel : MyReactiveObject, ICloseable
             return;
         }
 
-        var item = await ConfigDbQuery.GetProfileItem(SelectedSource.IndexId);
+        var item = await AppManager.Instance.GetProfileItem(SelectedSource.IndexId);
         item ??= SelectedSource;
         item.Address = fileName;
-        var result = item.ConfigType == EConfigType.Outbound ? await ConfigDbHandler.AddCustomOutboundServer(item, false) : await ConfigDbHandler.AddCustomServer(item, false);
-        if (result == 0)
+        if (await ConfigHandler.AddCustomServer(_config, item, false) == 0)
         {
             NoticeManager.Instance.Enqueue(ResUI.SuccessfullyImportedCustomServer);
             if (item.IndexId.IsNotEmpty())

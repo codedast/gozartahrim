@@ -1,30 +1,26 @@
 namespace ServiceLib.ViewModels;
 
-public partial class SubSettingViewModel : MyReactiveObject
+public class SubSettingViewModel : MyReactiveObject
 {
     public Interaction<string, bool> ShowYesNoInteraction { get; } = new();
-    public Interaction<string, RxVoid> ShareSubInteraction { get; } = new();
+    public Interaction<string, Unit> ShareSubInteraction { get; } = new();
 
-    public BulkObservableCollection<SubItem> SubItems { get; } = [];
+    public IObservableCollection<SubItem> SubItems { get; } = new ObservableCollectionExtended<SubItem>();
 
     [Reactive]
-    public partial SubItem SelectedSource { get; set; }
+    public SubItem SelectedSource { get; set; }
 
     public IList<SubItem> SelectedSources { get; set; }
 
-    public ReactiveCommand<RxVoid, RxVoid> SubAddCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SubDeleteCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SubEditCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SubShareCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveTopCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveUpCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveDownCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveBottomCmd { get; }
+    public ReactiveCommand<Unit, Unit> SubAddCmd { get; }
+    public ReactiveCommand<Unit, Unit> SubDeleteCmd { get; }
+    public ReactiveCommand<Unit, Unit> SubEditCmd { get; }
+    public ReactiveCommand<Unit, Unit> SubShareCmd { get; }
     public bool IsModified { get; set; }
 
     public SubSettingViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         var canEditRemove = this.WhenAnyValue(
            x => x.SelectedSource,
@@ -44,23 +40,7 @@ public partial class SubSettingViewModel : MyReactiveObject
         }, canEditRemove);
         SubShareCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await ShareSubInteraction.HandleSafe(SelectedSource?.Url);
-        }, canEditRemove);
-        MoveTopCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MoveSub(EMove.Top);
-        }, canEditRemove);
-        MoveUpCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MoveSub(EMove.Up);
-        }, canEditRemove);
-        MoveDownCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MoveSub(EMove.Down);
-        }, canEditRemove);
-        MoveBottomCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MoveSub(EMove.Bottom);
+            await ShareSubInteraction.Handle(SelectedSource?.Url);
         }, canEditRemove);
 
         _ = Init();
@@ -75,7 +55,8 @@ public partial class SubSettingViewModel : MyReactiveObject
 
     public async Task RefreshSubItems()
     {
-        SubItems.ReplaceRange(await ConfigDbQuery.SubItems());
+        SubItems.Clear();
+        SubItems.AddRange(await AppManager.Instance.SubItems());
     }
 
     public async Task EditSubAsync(bool blNew)
@@ -87,7 +68,7 @@ public partial class SubSettingViewModel : MyReactiveObject
         }
         else
         {
-            item = await ConfigDbQuery.GetSubItem(SelectedSource?.Id);
+            item = await AppManager.Instance.GetSubItem(SelectedSource?.Id);
             if (item is null)
             {
                 return;
@@ -103,70 +84,17 @@ public partial class SubSettingViewModel : MyReactiveObject
 
     private async Task DeleteSubAsync()
     {
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
+        if (await ShowYesNoInteraction.Handle(ResUI.RemoveServer) == false)
         {
             return;
         }
 
         foreach (var it in SelectedSources ?? [SelectedSource])
         {
-            await ConfigDbHandler.DeleteSubItem(it.Id);
+            await ConfigHandler.DeleteSubItem(_config, it.Id);
         }
         await RefreshSubItems();
         NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
         IsModified = true;
-    }
-
-    public async Task MoveSub(EMove eMove)
-    {
-        if (SelectedSource is null || SelectedSource.Id.IsNullOrEmpty())
-        {
-            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
-            return;
-        }
-        var index = SubItems.IndexOf(SelectedSource);
-        if (index < 0)
-        {
-            return;
-        }
-        var targetIndex = eMove switch
-        {
-            EMove.Top => 0,
-            EMove.Up => index - 1,
-            EMove.Down => index + 1,
-            EMove.Bottom => SubItems.Count - 1,
-            _ => index,
-        };
-        if (targetIndex == index || targetIndex < 0 || targetIndex >= SubItems.Count)
-        {
-            return;
-        }
-        var item = SubItems[index];
-        SubItems.RemoveAt(index);
-        SubItems.Insert(targetIndex, item);
-        SelectedSource = item;
-        await SaveSortAsync();
-    }
-
-    /// <summary>
-    /// Persist the current row order of SubItems as sort values.
-    /// </summary>
-    public async Task SaveSortAsync()
-    {
-        IsModified = true;
-        try
-        {
-            for (var i = 0; i < SubItems.Count; i++)
-            {
-                var item = SubItems[i];
-                item.Sort = (i + 1) * 10;
-                await ConfigDbHandler.AddSubItem(item);
-            }
-            IsModified = true;
-        }
-        catch (Exception ex)
-        {
-            Logging.SaveLog(nameof(SubSettingViewModel), ex);
-        }
     }
 }

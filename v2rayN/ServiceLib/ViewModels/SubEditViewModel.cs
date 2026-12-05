@@ -1,35 +1,27 @@
 namespace ServiceLib.ViewModels;
 
-public partial class SubEditViewModel : MyReactiveObject, ICloseable
+public class SubEditViewModel : MyReactiveObject, ICloseable
 {
     public event EventHandler? RequestClose;
 
     [Reactive]
-    public partial SubItem SelectedSource { get; set; }
+    public SubItem SelectedSource { get; set; }
 
-    [Reactive]
-    public partial string CustomCoreType { get; set; }
-
-    [Reactive]
-    public partial string PrevProfile { get; set; }
-
-    [Reactive]
-    public partial string NextProfile { get; set; }
-
-    public ReactiveCommand<RxVoid, RxVoid> SelectPrevProfileCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SelectNextProfileCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SaveCmd { get; }
+    public ReactiveCommand<Unit, Unit> SelectPrevProfileCmd { get; }
+    public ReactiveCommand<Unit, Unit> SelectNextProfileCmd { get; }
+    public ReactiveCommand<Unit, Unit> SaveCmd { get; }
 
     public SubEditViewModel(SubItem subItem)
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         SelectPrevProfileCmd = ReactiveCommand.CreateFromTask(async () =>
         {
             var profileItem = await SelectProfileAsync();
             if (profileItem != null)
             {
-                PrevProfile = profileItem.Remarks;
+                SelectedSource?.PrevProfile = profileItem.Remarks;
+                SelectedSource = JsonUtils.DeepCopy(SelectedSource);
             }
         });
         SelectNextProfileCmd = ReactiveCommand.CreateFromTask(async () =>
@@ -37,7 +29,8 @@ public partial class SubEditViewModel : MyReactiveObject, ICloseable
             var profileItem = await SelectProfileAsync();
             if (profileItem != null)
             {
-                NextProfile = profileItem.Remarks;
+                SelectedSource?.NextProfile = profileItem.Remarks;
+                SelectedSource = JsonUtils.DeepCopy(SelectedSource);
             }
         });
         SaveCmd = ReactiveCommand.CreateFromTask(async () =>
@@ -46,9 +39,6 @@ public partial class SubEditViewModel : MyReactiveObject, ICloseable
         });
 
         SelectedSource = subItem.Id.IsNullOrEmpty() ? subItem : JsonUtils.DeepCopy(subItem);
-        CustomCoreType = SelectedSource.CustomCoreType?.ToString() ?? string.Empty;
-        PrevProfile = SelectedSource.PrevProfile;
-        NextProfile = SelectedSource.NextProfile;
     }
 
     private async Task SaveSubAsync()
@@ -77,17 +67,7 @@ public partial class SubEditViewModel : MyReactiveObject, ICloseable
             }
         }
 
-        if (!HttpRequestHeadersHelper.TryParse(SelectedSource.RequestHeaders, out _))
-        {
-            NoticeManager.Instance.Enqueue(ResUI.SubRequestHeadersInvalid);
-            return;
-        }
-
-        SelectedSource.CustomCoreType = Enum.TryParse<ECoreType>(CustomCoreType, out var coreType) ? coreType : null;
-        SelectedSource.PrevProfile = PrevProfile;
-        SelectedSource.NextProfile = NextProfile;
-
-        if (await ConfigDbHandler.AddSubItem(SelectedSource) == 0)
+        if (await ConfigHandler.AddSubItem(_config, SelectedSource) == 0)
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
             RequestClose?.Invoke(this, EventArgs.Empty);

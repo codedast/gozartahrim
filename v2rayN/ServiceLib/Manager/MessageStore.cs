@@ -27,7 +27,7 @@ public class MessageStore
                     list.RemoveRange(MaxItems, list.Count - MaxItems);
                 }
             }
-            await ConfigTextHandler.SaveConfig();
+            await ConfigHandler.SaveConfig(config);
         }
         catch (Exception ex)
         {
@@ -43,6 +43,6 @@ public class MessageStore
     public async Task Clear(Config config)
     {
         config.GozarMessages = [];
-        await ConfigTextHandler.SaveConfig();
+        await ConfigHandler.SaveConfig(config);
     }
 }

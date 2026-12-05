@@ -1,83 +1,86 @@
 namespace ServiceLib.ViewModels;
 
-public partial class MsgViewModel : MyReactiveObject
+public class MsgViewModel : MyReactiveObject
 {
-    public Interaction<string, RxVoid> ShowMsgInteraction { get; } = new();
+    public Interaction<string, Unit> DispatcherShowMsgInteraction { get; } = new();
 
     private readonly ConcurrentQueue<string> _queueMsg = new();
     private volatile bool _lastMsgFilterNotAvailable;
-    public int NumMaxMsg => 500;
+    private int _showLock = 0; // 0 = unlocked, 1 = locked
+    public int NumMaxMsg { get; } = 500;
 
     [Reactive]
-    public partial string MsgFilter { get; set; }
+    public string MsgFilter { get; set; }
 
     [Reactive]
-    public partial bool AutoRefresh { get; set; }
+    public bool AutoRefresh { get; set; }
 
     public MsgViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
         MsgFilter = _config.MsgUIItem.MainMsgFilter ?? string.Empty;
         AutoRefresh = _config.MsgUIItem.AutoRefresh ?? true;
 
         this.WhenAnyValue(
-                x => x.MsgFilter)
-            .Subscribe(c => DoMsgFilter());
+           x => x.MsgFilter)
+               .Subscribe(c => DoMsgFilter());
 
-        this.WhenAnyValue(x => x.AutoRefresh)
-            .Subscribe(_ => _config.MsgUIItem.AutoRefresh = AutoRefresh);
+        this.WhenAnyValue(
+          x => x.AutoRefresh,
+          y => y == true)
+              .Subscribe(c => _config.MsgUIItem.AutoRefresh = AutoRefresh);
 
         AppEvents.SendMsgViewRequested
-            .AsObservable()
-            .Subscribe(EnqueueQueueMsg);
-
-        this.WhenActivated(disposables =>
-        {
-            Signal.Every(TimeSpan.FromSeconds(1))
-                .Where(_ => AutoRefresh && AppManager.Instance.ShowInTaskbar)
-                .ObserveOn(RxSchedulers.MainThreadScheduler)
-                .Subscribe(_ => FlushQueueToView())
-                .DisposeWith(disposables);
-        });
+         .AsObservable()
+         //.ObserveOn(RxSchedulers.MainThreadScheduler)
+         .Subscribe(content => _ = AppendQueueMsg(content));
     }
 
-    private void FlushQueueToView()
+    private async Task AppendQueueMsg(string msg)
     {
-        if (!AutoRefresh || _queueMsg.IsEmpty)
+        if (AutoRefresh == false)
         {
             return;
         }
+
+        EnqueueQueueMsg(msg);
 
         if (!AppManager.Instance.ShowInTaskbar)
         {
             return;
         }
 
-        var sb = new StringBuilder();
-        while (_queueMsg.TryDequeue(out var msg))
+        if (Interlocked.CompareExchange(ref _showLock, 1, 0) != 0)
         {
-            sb.Append(msg);
+            return;
         }
 
-        if (sb.Length > 0)
+        try
         {
-            ShowMsgInteraction.HandleSafe(sb.ToString()).Subscribe();
+            await Task.Delay(500).ConfigureAwait(false);
+
+            var sb = new StringBuilder();
+            while (_queueMsg.TryDequeue(out var line))
+            {
+                sb.Append(line);
+            }
+
+            await DispatcherShowMsgInteraction.Handle(sb.ToString());
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _showLock, 0);
         }
     }
 
     private void EnqueueQueueMsg(string msg)
     {
-        if (string.IsNullOrEmpty(msg))
-        {
-            return;
-        }
-
         //filter msg
         if (MsgFilter.IsNotEmpty() && !_lastMsgFilterNotAvailable)
         {
             try
             {
-                if (!Utils.IsRegexMatch(msg, MsgFilter))
+                if (!Regex.IsMatch(msg, MsgFilter))
                 {
                     return;
                 }
@@ -89,11 +92,11 @@ public partial class MsgViewModel : MyReactiveObject
             }
         }
 
-        var formattedMsg = msg.EndsWith(Environment.NewLine)
-            ? msg
-            : msg + Environment.NewLine;
-
-        EnqueueWithLimit(formattedMsg);
+        EnqueueWithLimit(msg);
+        if (!msg.EndsWith(Environment.NewLine))
+        {
+            EnqueueWithLimit(Environment.NewLine);
+        }
     }
 
     private void EnqueueWithLimit(string item)

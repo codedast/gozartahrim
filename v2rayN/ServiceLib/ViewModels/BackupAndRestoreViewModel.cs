@@ -1,23 +1,23 @@
 namespace ServiceLib.ViewModels;
 
-public partial class BackupAndRestoreViewModel : MyReactiveObject
+public class BackupAndRestoreViewModel : MyReactiveObject
 {
     private readonly string _guiConfigs = "guiConfigs";
     private static string BackupFileName => $"backup_{DateTime.Now:yyyyMMddHHmmss}.zip";
 
-    public ReactiveCommand<RxVoid, RxVoid> RemoteBackupCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RemoteRestoreCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> WebDavCheckCmd { get; }
+    public ReactiveCommand<Unit, Unit> RemoteBackupCmd { get; }
+    public ReactiveCommand<Unit, Unit> RemoteRestoreCmd { get; }
+    public ReactiveCommand<Unit, Unit> WebDavCheckCmd { get; }
 
     [Reactive]
-    public partial WebDavItem SelectedSource { get; set; }
+    public WebDavItem SelectedSource { get; set; }
 
     [Reactive]
-    public partial string OperationMsg { get; set; } = string.Empty;
+    public string OperationMsg { get; set; } = string.Empty;
 
     public BackupAndRestoreViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         WebDavCheckCmd = ReactiveCommand.CreateFromTask(async () =>
         {
@@ -44,7 +44,7 @@ public partial class BackupAndRestoreViewModel : MyReactiveObject
     {
         DisplayOperationMsg();
         _config.WebDavItem = SelectedSource;
-        _ = await ConfigTextHandler.SaveConfig();
+        _ = await ConfigHandler.SaveConfig(_config);
 
         var result = await WebDavManager.Instance.CheckConnection();
         if (result)

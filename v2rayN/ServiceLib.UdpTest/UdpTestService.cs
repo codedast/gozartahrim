@@ -5,6 +5,7 @@ namespace ServiceLib.UdpTest;
 public class UdpTestService
 {
     private const string DefaultUdpTestType = "ntp";
+    private readonly IUdpTest _udpTest;
 
     private static readonly IReadOnlyDictionary<string, Func<IUdpTest>> UdpTestFactories =
         new Dictionary<string, Func<IUdpTest>>(StringComparer.OrdinalIgnoreCase)
@@ -14,8 +15,6 @@ public class UdpTestService
             ["stun"] = () => new StunService(),
             ["mcbe"] = () => new McBeService(),
         };
-
-    private readonly IUdpTest _udpTest;
 
     private UdpTestService(IUdpTest udpTest)
     {
@@ -89,26 +88,24 @@ public class UdpTestService
         return (targetServerHost, _udpTest.GetDefaultTargetPort());
     }
 
-    public async Task<TimeSpan> SendUdpRequestAsync(string targetServerHost, int socks5Port,
-        CancellationToken ct = default)
+    public async Task<TimeSpan> SendUdpRequestAsync(string targetServerHost, int socks5Port, TimeSpan operationTimeout)
     {
-        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-        var linkedCt = linkedCts.Token;
+        using var cts = new CancellationTokenSource(operationTimeout);
+        var cancellationToken = cts.Token;
         var udpRequestPacket = _udpTest.BuildUdpRequestPacket();
         if (udpRequestPacket == null || udpRequestPacket.Length == 0)
         {
             throw new InvalidOperationException("Failed to build UDP request packet.");
         }
         using var channel = new Socks5UdpChannel("127.0.0.1", socks5Port);
-        if (!await channel.EstablishUdpAssociationAsync(linkedCt).ConfigureAwait(false))
+        if (!await channel.EstablishUdpAssociationAsync(cancellationToken).ConfigureAwait(false))
         {
             throw new Exception("Failed to establish UDP association with SOCKS5 proxy.");
         }
 
         var (targetHost, targetPort) = ParseHostAndPort(targetServerHost);
 
-        byte[]? validUdpReceiveResult = null;
+        byte[] udpReceiveResult = null;
 
         // Get minimum round trip time from two attempts
         var roundTripTime = TimeSpan.MaxValue;
@@ -119,15 +116,11 @@ public class UdpTestService
             {
                 var stopwatch = new Stopwatch();
                 stopwatch.Start();
-                await channel.SendAsync(targetHost, targetPort, udpRequestPacket, linkedCt).ConfigureAwait(false);
-                var (_, receiveResult) = await channel.ReceiveAsync(linkedCt).ConfigureAwait(false);
+                await channel.SendAsync(targetHost, targetPort, udpRequestPacket).ConfigureAwait(false);
+                var (_, receiveResult) = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(false);
                 stopwatch.Stop();
 
-                if (!_udpTest.VerifyAndExtractUdpResponse(receiveResult))
-                {
-                    continue;
-                }
-                validUdpReceiveResult = receiveResult;
+                udpReceiveResult = receiveResult;
 
                 var currentRoundTripTime = stopwatch.Elapsed;
                 if (currentRoundTripTime < roundTripTime)
@@ -135,20 +128,27 @@ public class UdpTestService
                     roundTripTime = currentRoundTripTime;
                 }
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            catch
             {
-                throw;
-            }
-            catch (OperationCanceledException)
-            {
-                // Timeout, continue to next attempt
+                if (attempt == 1 && roundTripTime == TimeSpan.MaxValue)
+                {
+                    throw;
+                }
             }
         }
 
-        if (validUdpReceiveResult != null)
+        if ((udpReceiveResult?.Length ?? 0) < 4 + 1 + 4 + 2)
+        {
+            throw new Exception("Received NTP response is too short.");
+        }
+
+        if (udpReceiveResult != null && _udpTest.VerifyAndExtractUdpResponse(udpReceiveResult))
         {
             return roundTripTime;
         }
-        throw new Exception("Failed to verify and extract UDP response.");
+        else
+        {
+            throw new Exception("Failed to verify and extract UDP response.");
+        }
     }
 }

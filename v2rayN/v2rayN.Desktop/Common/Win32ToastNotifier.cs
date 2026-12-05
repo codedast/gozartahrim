@@ -1,4 +1,4 @@
-using ReactiveUI.Primitives.Concurrency;
+using System.Reactive.Concurrency;
 using System.Runtime.InteropServices;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;

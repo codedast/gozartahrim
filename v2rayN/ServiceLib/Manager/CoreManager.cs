@@ -85,30 +85,17 @@ public class CoreManager
         await CoreStop();
         await Task.Delay(100);
 
-        if (Utils.IsWindows() && (mainContext?.IsTunEnabled == true || preContext?.IsTunEnabled == true))
+        if (Utils.IsWindows() && _config.TunModeItem.EnableTun)
         {
             await Task.Delay(100);
             await WindowsUtils.RemoveTunDevice();
         }
 
-        if (!await CoreStart(mainContext))
-        {
-            return;
-        }
-
+        await CoreStart(mainContext);
         await WaitForProxyPort(preContext);
-        if (!await CoreStartPreService(preContext))
-        {
-            // Keep the ordinary proxy core available when only the optional TUN
-            // protection core failed. The error is reported above and the caller
-            // must not treat this as a successful TUN startup.
-            return;
-        }
+        await CoreStartPreService(preContext);
 
         AppManager.Instance.RunningCoreType = preContext?.RunCoreType ?? mainContext.RunCoreType;
-
-        // Custom: refresh kill switch rules once the TUN adapter is up
-        _ = KillSwitchHandler.OnCoreStarted(ConfigTextHandler.Config);
 
         if (_processService != null)
         {
@@ -137,7 +124,7 @@ public class CoreManager
 
     public async Task<ProcessService?> LoadCoreConfigSpeedtest(ServerTestItem testItem)
     {
-        var node = await ConfigDbQuery.GetProfileItem(testItem.IndexId);
+        var node = await AppManager.Instance.GetProfileItem(testItem.IndexId);
         if (node is null)
         {
             return null;
@@ -189,55 +176,39 @@ public class CoreManager
 
     #region Private
 
-    private async Task<bool> CoreStart(CoreConfigContext context)
+    private async Task CoreStart(CoreConfigContext context)
     {
         var node = context.Node;
         var coreType = AppManager.Instance.GetCoreType(node, node.ConfigType);
         var coreInfo = CoreInfoManager.Instance.GetCoreInfo(coreType);
 
         var displayLog = node.ConfigType != EConfigType.Custom || node.DisplayLog;
-        var proc = await RunProcess(coreInfo, Global.CoreConfigFileName, displayLog, true, context.IsTunEnabled);
+        var proc = await RunProcess(coreInfo, Global.CoreConfigFileName, displayLog, true);
         if (proc is null)
         {
-            return false;
+            return;
         }
         _processService = proc;
-        return true;
     }
 
-    private async Task<bool> CoreStartPreService(CoreConfigContext? preContext)
+    private async Task CoreStartPreService(CoreConfigContext? preContext)
     {
-        if (preContext is null)
+        if (_processService is { HasExited: false } && preContext != null)
         {
-            return true;
+            var preCoreType = preContext?.Node?.CoreType ?? ECoreType.sing_box;
+            var fileName = Utils.GetBinConfigPath(Global.CorePreConfigFileName);
+            var result = await CoreConfigHandler.GenerateClientConfig(preContext, fileName);
+            if (result.Success)
+            {
+                var coreInfo = CoreInfoManager.Instance.GetCoreInfo(preCoreType);
+                var proc = await RunProcess(coreInfo, Global.CorePreConfigFileName, true, true);
+                if (proc is null)
+                {
+                    return;
+                }
+                _processPreService = proc;
+            }
         }
-
-        if (_processService is not { HasExited: false })
-        {
-            await UpdateFunc(true, ResUI.FailedToRunCore);
-            return false;
-        }
-
-        var preCoreType = preContext.Node?.CoreType ?? ECoreType.sing_box;
-        var fileName = Utils.GetBinConfigPath(Global.CorePreConfigFileName);
-        var result = await CoreConfigHandler.GenerateClientConfig(preContext, fileName);
-        if (!result.Success)
-        {
-            // Previously this result was ignored, so a missing/invalid
-            // configPre.json made Linux TUN fail without any actionable error.
-            await UpdateFunc(true, result.Msg ?? ResUI.FailedGenDefaultConfiguration);
-            return false;
-        }
-
-        var coreInfo = CoreInfoManager.Instance.GetCoreInfo(preCoreType);
-        var proc = await RunProcess(coreInfo, Global.CorePreConfigFileName, true, true, preContext.IsTunEnabled);
-        if (proc is null)
-        {
-            return false;
-        }
-
-        _processPreService = proc;
-        return true;
     }
 
     private async Task UpdateFunc(bool notify, string msg)
@@ -245,18 +216,18 @@ public class CoreManager
         await _updateFunc?.Invoke(notify, msg);
     }
 
-    private static async Task WaitForProxyPort(CoreConfigContext? preContext)
+    private static async Task WaitForProxyPort(CoreConfigContext? preContext, int timeoutMs = 5000)
     {
         if (preContext is null)
         {
             return;
         }
-        if (!preContext.IsTunEnabled)
+        if (!preContext.AppConfig.TunModeItem.EnableTun)
         {
             return;
         }
 
-        using var rootCts = new CancellationTokenSource(Global.LocalFetch);
+        using var rootCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(timeoutMs));
         var rootToken = rootCts.Token;
 
         var port = preContext.Node.Port;
@@ -318,32 +289,21 @@ public class CoreManager
 
     #region Process
 
-    /// <summary>
-    ///     Decides whether a core launch must be elevated on non-Windows platforms.
-    ///     The TUN state comes from the immutable <see cref="CoreConfigContext" /> snapshot that
-    ///     generated the config, never from the live mutable config: the generated config and the
-    ///     launch mode must always agree, even if TUN is toggled while a reload is in flight.
-    /// </summary>
-    public static bool ShouldRunAsSudo(bool isTunLaunch, ECoreType? coreType, bool isNonWindows)
-    {
-        return isTunLaunch
-            && coreType is ECoreType.sing_box or ECoreType.mihomo or ECoreType.Xray
-            && isNonWindows;
-    }
-
-    private async Task<ProcessService?> RunProcess(CoreInfo? coreInfo, string configPath, bool displayLog, bool mayNeedSudo, bool isTunLaunch = false)
+    private async Task<ProcessService?> RunProcess(CoreInfo? coreInfo, string configPath, bool displayLog, bool mayNeedSudo)
     {
         var fileName = CoreInfoManager.Instance.GetCoreExecFile(coreInfo, out var msg);
         if (fileName.IsNullOrEmpty())
         {
-            await UpdateFunc(mayNeedSudo, msg);
+            await UpdateFunc(false, msg);
             return null;
         }
 
         try
         {
             if (mayNeedSudo
-                && ShouldRunAsSudo(isTunLaunch, coreInfo.CoreType, Utils.IsNonWindows()))
+                && _config.TunModeItem.EnableTun
+                && (coreInfo.CoreType is ECoreType.sing_box or ECoreType.mihomo or ECoreType.Xray)
+                && Utils.IsNonWindows())
             {
                 _linuxSudo = true;
                 await CoreAdminManager.Instance.Init(_config, _updateFunc);

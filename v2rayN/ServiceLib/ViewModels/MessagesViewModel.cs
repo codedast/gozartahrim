@@ -4,24 +4,24 @@ namespace ServiceLib.ViewModels;
 /// Local in-app message inbox (admin announcements + Telegram channel posts surfaced as toasts).
 /// Backed by MessageStore; this is just a read/clear UI over it.
 /// </summary>
-public partial class MessagesViewModel : MyReactiveObject, ICloseable
+public class MessagesViewModel : MyReactiveObject, ICloseable
 {
     public event EventHandler? RequestClose;
 
     public Interaction<string, bool> ShowYesNoInteraction { get; } = new();
 
-    public BulkObservableCollection<MessageDisplayItem> Messages { get; } = [];
+    public IObservableCollection<MessageDisplayItem> Messages { get; } = new ObservableCollectionExtended<MessageDisplayItem>();
 
-    [Reactive] public partial bool IsEmpty { get; set; } = true;
+    [Reactive] public bool IsEmpty { get; set; } = true;
 
-    public ReactiveCommand<RxVoid, RxVoid> ClearAllCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RefreshCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> CloseCmd { get; }
-    public ReactiveCommand<string, RxVoid> OpenLinkCmd { get; }
+    public ReactiveCommand<Unit, Unit> ClearAllCmd { get; }
+    public ReactiveCommand<Unit, Unit> RefreshCmd { get; }
+    public ReactiveCommand<Unit, Unit> CloseCmd { get; }
+    public ReactiveCommand<string, Unit> OpenLinkCmd { get; }
 
     public MessagesViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         ClearAllCmd = ReactiveCommand.CreateFromTask(ClearAllAsync);
         RefreshCmd = ReactiveCommand.Create(Refresh);

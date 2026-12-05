@@ -17,13 +17,15 @@
       "rule_set": [
         "geosite-google"
       ],
-      "server": "remote"
+      "server": "remote",
+      "strategy": "prefer_ipv4"
     },
     {
       "rule_set": [
         "geosite-cn"
       ],
-      "server": "local"
+      "server": "local",
+      "strategy": "prefer_ipv4"
     }
   ],
   "final": "remote",

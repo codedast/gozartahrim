@@ -1,38 +1,27 @@
+using System.Reactive.Subjects;
+
 namespace ServiceLib.Events;
 
 public sealed class EventChannel<T>
 {
-    private readonly Signal<T> _signal = new();
-    private readonly Lock _gate = new();
-    private readonly IObservable<T> _observable;
-
-    public EventChannel()
-    {
-        _observable = _signal.Synchronize(_gate);
-    }
+    private readonly ISubject<T> _subject = Subject.Synchronize(new Subject<T>());
 
     public IObservable<T> AsObservable()
     {
-        return _observable;
+        return _subject.AsObservable();
     }
 
     public void Publish(T value)
     {
-        lock (_gate)
-        {
-            _signal.OnNext(value);
-        }
+        _subject.OnNext(value);
     }
 
     public void Publish()
     {
-        if (typeof(T) != typeof(RxVoid))
+        if (typeof(T) != typeof(Unit))
         {
-            throw new InvalidOperationException("Publish() without value is only valid for EventChannel<RxVoid>.");
+            throw new InvalidOperationException("Publish() without value is only valid for EventChannel<Unit>.");
         }
-        lock (_gate)
-        {
-            _signal.OnNext((T)(object)RxVoid.Default);
-        }
+        _subject.OnNext((T)(object)Unit.Default);
     }
 }

@@ -6,11 +6,11 @@ public class GlobalHotkeySettingViewModel : MyReactiveObject, ICloseable
 
     private readonly List<KeyEventItem> _globalHotkeys;
 
-    public ReactiveCommand<RxVoid, RxVoid> SaveCmd { get; }
+    public ReactiveCommand<Unit, Unit> SaveCmd { get; }
 
     public GlobalHotkeySettingViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         _globalHotkeys = JsonUtils.DeepCopy(_config.GlobalHotkeys);
 
@@ -50,7 +50,7 @@ public class GlobalHotkeySettingViewModel : MyReactiveObject, ICloseable
     {
         _config.GlobalHotkeys = _globalHotkeys;
 
-        if (await ConfigTextHandler.SaveConfig() == 0)
+        if (await ConfigHandler.SaveConfig(_config) == 0)
         {
             RequestClose?.Invoke(this, EventArgs.Empty);
         }

@@ -102,7 +102,7 @@ public class AnnouncementManager
 
             ShowNotification(title, body, image, link);
             settings.LastAnnounceId = id.ToString();
-            await ConfigTextHandler.SaveConfig();
+            await ConfigHandler.SaveConfig(config);
             await MessageStore.Instance.Add(config, new GozarMessageItem
             {
                 Source = EGozarMsgSource.Admin,
@@ -137,7 +137,7 @@ public class AnnouncementManager
         }
         var id = Guid.NewGuid().ToString();
         settings.InstallId = id;
-        _ = ConfigTextHandler.SaveConfig();
+        _ = ConfigHandler.SaveConfig(config);
         return id;
     }
 
@@ -237,7 +237,7 @@ public class AnnouncementManager
         if (pem.IsNotEmpty() && pem.Contains("BEGIN PUBLIC KEY"))
         {
             settings.CachedPubKeyPem = pem;
-            await ConfigTextHandler.SaveConfig();
+            await ConfigHandler.SaveConfig(config);
             return pem;
         }
         return null;
@@ -265,7 +265,7 @@ public class AnnouncementManager
                 return null;
             }
 
-            var profile = await ConfigDbQuery.GetProfileItem(indexId);
+            var profile = await AppManager.Instance.GetProfileItem(indexId);
             if (profile is null || profile.Address.IsNullOrEmpty())
             {
                 return null;
@@ -378,7 +378,7 @@ public class AnnouncementManager
 
             ShowNotification(title, body, image, link);
             settings.LastAnnounceId = id.ToString();
-            await ConfigTextHandler.SaveConfig();
+            await ConfigHandler.SaveConfig(config);
             await MessageStore.Instance.Add(config, new GozarMessageItem
             {
                 Source = EGozarMsgSource.Admin,

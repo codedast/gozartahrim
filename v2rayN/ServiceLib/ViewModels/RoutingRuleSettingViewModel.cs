@@ -1,42 +1,41 @@
 namespace ServiceLib.ViewModels;
 
-public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
+public class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
 {
     public event EventHandler? RequestClose;
-
     public Interaction<string, bool> ShowYesNoInteraction { get; } = new();
-    public Interaction<string, RxVoid> SetClipboardDataInteraction { get; } = new();
-    public Interaction<RxVoid, string?> ReadTextFromClipboardInteraction { get; } = new();
-    public Interaction<RxVoid, string?> BrowseRulesFileInteraction { get; } = new();
+    public Interaction<string, Unit> SetClipboardDataInteraction { get; } = new();
+    public Interaction<Unit, string?> ReadTextFromClipboardInteraction { get; } = new();
+    public Interaction<Unit, string?> BrowseRulesFileInteraction { get; } = new();
 
     private List<RulesItem> _rules;
 
     [Reactive]
-    public partial RoutingItem SelectedRouting { get; set; }
+    public RoutingItem SelectedRouting { get; set; }
 
-    public BulkObservableCollection<RulesItemModel> RulesItems { get; } = [];
+    public IObservableCollection<RulesItemModel> RulesItems { get; } = new ObservableCollectionExtended<RulesItemModel>();
 
     [Reactive]
-    public partial RulesItemModel SelectedSource { get; set; }
+    public RulesItemModel SelectedSource { get; set; }
 
     public IList<RulesItemModel> SelectedSources { get; set; }
 
-    public ReactiveCommand<RxVoid, RxVoid> RuleAddCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> ImportRulesFromFileCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> ImportRulesFromClipboardCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> ImportRulesFromUrlCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RuleRemoveCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RuleExportSelectedCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveTopCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveUpCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveDownCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveBottomCmd { get; }
+    public ReactiveCommand<Unit, Unit> RuleAddCmd { get; }
+    public ReactiveCommand<Unit, Unit> ImportRulesFromFileCmd { get; }
+    public ReactiveCommand<Unit, Unit> ImportRulesFromClipboardCmd { get; }
+    public ReactiveCommand<Unit, Unit> ImportRulesFromUrlCmd { get; }
+    public ReactiveCommand<Unit, Unit> RuleRemoveCmd { get; }
+    public ReactiveCommand<Unit, Unit> RuleExportSelectedCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveTopCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveUpCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveDownCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveBottomCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> SaveCmd { get; }
+    public ReactiveCommand<Unit, Unit> SaveCmd { get; }
 
     public RoutingRuleSettingViewModel(RoutingItem routingItem)
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         var canEditRemove = this.WhenAnyValue(
             x => x.SelectedSource,
@@ -48,7 +47,7 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
         });
         ImportRulesFromFileCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            var fileName = await BrowseRulesFileInteraction.HandleSafe(RxVoid.Default);
+            var fileName = await BrowseRulesFileInteraction.Handle(Unit.Default);
             await ImportRulesFromFileAsync(fileName);
         });
         ImportRulesFromClipboardCmd = ReactiveCommand.CreateFromTask(async () =>
@@ -100,6 +99,8 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
 
     public void RefreshRulesItems()
     {
+        RulesItems.Clear();
+
         var models = new List<RulesItemModel>();
         foreach (var item in _rules)
         {
@@ -118,7 +119,7 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
             };
             models.Add(it);
         }
-        RulesItems.ReplaceRange(models);
+        RulesItems.AddRange(models);
     }
 
     public async Task RuleEditAsync(bool blNew)
@@ -154,7 +155,7 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectRules);
             return;
         }
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
+        if (await ShowYesNoInteraction.Handle(ResUI.RemoveServer) == false)
         {
             return;
         }
@@ -191,7 +192,13 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
         }
         if (lst.Count > 0)
         {
-            await SetClipboardDataInteraction.HandleSafe(JsonUtils.SerializeCamelCase(lst));
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            };
+            await SetClipboardDataInteraction.Handle(JsonUtils.Serialize(lst, options));
         }
     }
 
@@ -209,24 +216,9 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
             return;
         }
         var index = _rules.IndexOf(item);
-        if (await ConfigDbHandler.MoveRoutingRule(_rules, index, eMove) == 0)
+        if (await ConfigHandler.MoveRoutingRule(_rules, index, eMove) == 0)
         {
             RefreshRulesItems();
-        }
-    }
-
-    /// <summary>
-    /// Reorder the backing rule list to match the grid order after a drag sort.
-    /// </summary>
-    public void ApplyRulesOrder()
-    {
-        var ordered = RulesItems
-            .Select(m => _rules.FirstOrDefault(r => r.Id == m.Id))
-            .Where(r => r != null)
-            .ToList();
-        if (ordered.Count == _rules.Count)
-        {
-            _rules = ordered;
         }
     }
 
@@ -246,7 +238,7 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
         item.RuleNum = _rules.Count;
         item.RuleSet = JsonUtils.Serialize(_rules, false);
 
-        if (await ConfigDbHandler.SaveRoutingItem(item) == 0)
+        if (await ConfigHandler.SaveRoutingItem(_config, item) == 0)
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
             RequestClose?.Invoke(this, EventArgs.Empty);
@@ -284,7 +276,7 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
         var stringData = clipboardData;
         if (clipboardData == null)
         {
-            var result = await ReadTextFromClipboardInteraction.HandleSafe(RxVoid.Default);
+            var result = await ReadTextFromClipboardInteraction.Handle(Unit.Default);
             if (result.IsNullOrEmpty())
             {
                 NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
@@ -309,8 +301,8 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
             return;
         }
 
-        using var downloadHandle = await DownloadService.CreateDownloadServiceWithCheck();
-        var result = await downloadHandle.TryDownloadString(url);
+        var downloadHandle = new DownloadService();
+        var result = await downloadHandle.TryDownloadString(url, true, "");
         var ret = await AddBatchRoutingRulesAsync(SelectedRouting, result);
         if (ret == 0)
         {
@@ -322,7 +314,7 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
     private async Task<int> AddBatchRoutingRulesAsync(RoutingItem routingItem, string? clipboardData)
     {
         var blReplace = false;
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.AddBatchRoutingRulesYesNo) == false)
+        if (await ShowYesNoInteraction.Handle(ResUI.AddBatchRoutingRulesYesNo) == false)
         {
             blReplace = true;
         }

@@ -1,20 +1,21 @@
 namespace ServiceLib.ViewModels;
 
-public partial class ProfilesViewModel : MyReactiveObject
+public class ProfilesViewModel : MyReactiveObject
 {
     public Interaction<string, bool> ShowYesNoInteraction { get; } = new();
     public Interaction<ProfileItem, bool> SaveFileDialogInteraction { get; } = new();
-    public Interaction<string, RxVoid> SetClipboardDataInteraction { get; } = new();
-    public Interaction<RxVoid, RxVoid> ProfilesFocusInteraction { get; } = new();
-    public Interaction<string, RxVoid> ShareServerInteraction { get; } = new();
-    public Interaction<RxVoid, RxVoid> DispatcherRefreshServersBizInteraction { get; } = new();
-    public Interaction<RxVoid, RxVoid> AdjustMainLvColWidthInteraction { get; } = new();
+    public Interaction<string, Unit> SetClipboardDataInteraction { get; } = new();
+    public Interaction<Unit, Unit> ProfilesFocusInteraction { get; } = new();
+    public Interaction<string, Unit> ShareServerInteraction { get; } = new();
+    public Interaction<Unit, Unit> DispatcherRefreshServersBizInteraction { get; } = new();
+    public Interaction<Unit, Unit> AdjustMainLvColWidthInteraction { get; } = new();
 
-    public EventChannel<RxVoid> ReloadRequested { get; } = new();
-    public EventChannel<RxVoid> RefreshServersRequested { get; } = new();
+    public EventChannel<Unit> ReloadRequested { get; } = new();
+    public EventChannel<Unit> RefreshServersRequested { get; } = new();
 
     #region private prop
 
+    private List<ProfileItem> _lstProfile;
     private string _serverFilter = string.Empty;
     private readonly Dictionary<string, bool> _dicHeaderSort = new();
     private SpeedtestService? _speedtestService;
@@ -24,70 +25,70 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     #region ObservableCollection
 
-    public BulkObservableCollection<ProfileItemModel> ProfileItems { get; } = [];
+    public IObservableCollection<ProfileItemModel> ProfileItems { get; } = new ObservableCollectionExtended<ProfileItemModel>();
 
-    public BulkObservableCollection<SubItem> SubItems { get; } = [];
+    public IObservableCollection<SubItem> SubItems { get; } = new ObservableCollectionExtended<SubItem>();
 
     [Reactive]
-    public partial ProfileItemModel SelectedProfile { get; set; }
+    public ProfileItemModel SelectedProfile { get; set; }
 
     public IList<ProfileItemModel> SelectedProfiles { get; set; }
 
     [Reactive]
-    public partial SubItem SelectedSub { get; set; }
+    public SubItem SelectedSub { get; set; }
 
     [Reactive]
-    public partial SubItem SelectedMoveToGroup { get; set; }
+    public SubItem SelectedMoveToGroup { get; set; }
 
     [Reactive]
-    public partial string ServerFilter { get; set; }
+    public string ServerFilter { get; set; }
 
     #endregion ObservableCollection
 
     #region Menu
 
     //servers delete
-    public ReactiveCommand<RxVoid, RxVoid> EditServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> EditServerCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> RemoveServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RemoveDuplicateServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> CopyServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SetDefaultServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> ShareServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> GenGroupAllServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> GenGroupRegionServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AltIpFinderCmd { get; }
+    public ReactiveCommand<Unit, Unit> RemoveServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> RemoveDuplicateServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> CopyServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> SetDefaultServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> ShareServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> GenGroupAllServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> GenGroupRegionServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> AltIpFinderCmd { get; }
 
     //servers move
-    public ReactiveCommand<RxVoid, RxVoid> MoveTopCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveTopCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> MoveUpCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveDownCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveBottomCmd { get; }
-    public ReactiveCommand<SubItem, RxVoid> MoveToGroupCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveUpCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveDownCmd { get; }
+    public ReactiveCommand<Unit, Unit> MoveBottomCmd { get; }
+    public ReactiveCommand<SubItem, Unit> MoveToGroupCmd { get; }
 
     //servers ping
-    public ReactiveCommand<RxVoid, RxVoid> MixedTestServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> MixedTestServerCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> TcpingServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RealPingServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> UdpTestServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SpeedServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SortServerResultCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RemoveInvalidServerResultCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> FastRealPingCmd { get; }
+    public ReactiveCommand<Unit, Unit> TcpingServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> RealPingServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> UdpTestServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> SpeedServerCmd { get; }
+    public ReactiveCommand<Unit, Unit> SortServerResultCmd { get; }
+    public ReactiveCommand<Unit, Unit> RemoveInvalidServerResultCmd { get; }
+    public ReactiveCommand<Unit, Unit> FastRealPingCmd { get; }
 
     //servers export
-    public ReactiveCommand<RxVoid, RxVoid> Export2ClientConfigCmd { get; }
+    public ReactiveCommand<Unit, Unit> Export2ClientConfigCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> Export2ClientConfigClipboardCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> Export2ShareUrlCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> Export2ShareUrlBase64Cmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> Export2InnerUriCmd { get; }
+    public ReactiveCommand<Unit, Unit> Export2ClientConfigClipboardCmd { get; }
+    public ReactiveCommand<Unit, Unit> Export2ShareUrlCmd { get; }
+    public ReactiveCommand<Unit, Unit> Export2ShareUrlBase64Cmd { get; }
+    public ReactiveCommand<Unit, Unit> Export2InnerUriCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> AddSubCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> EditSubCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> DeleteSubCmd { get; }
+    public ReactiveCommand<Unit, Unit> AddSubCmd { get; }
+    public ReactiveCommand<Unit, Unit> EditSubCmd { get; }
+    public ReactiveCommand<Unit, Unit> DeleteSubCmd { get; }
 
     #endregion Menu
 
@@ -95,7 +96,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public ProfilesViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         #region WhenAnyValue && ReactiveCommand
 
@@ -103,16 +104,19 @@ public partial class ProfilesViewModel : MyReactiveObject
            x => x.SelectedProfile,
            selectedSource => selectedSource != null && !selectedSource.IndexId.IsNullOrEmpty());
 
-        this.WhenAnyValue(x => x.SelectedSub)
-            .Where(y => y != null && !y.Remarks.IsNullOrEmpty() && _config.SubIndexId != y.Id)
-            .SubscribeAsync(async _ => await SubSelectedChangedAsync());
-        this.WhenAnyValue(x => x.SelectedMoveToGroup)
-            .Where(y => y != null && !y.Remarks.IsNullOrEmpty())
-            .SubscribeAsync(async _ => await MoveToGroup());
+        this.WhenAnyValue(
+            x => x.SelectedSub,
+            y => y != null && !y.Remarks.IsNullOrEmpty() && _config.SubIndexId != y.Id)
+                .Subscribe(async c => await SubSelectedChangedAsync(c));
+        this.WhenAnyValue(
+             x => x.SelectedMoveToGroup,
+             y => y != null && !y.Remarks.IsNullOrEmpty())
+                 .Subscribe(async c => await MoveToGroup(c));
 
-        this.WhenAnyValue(x => x.ServerFilter)
-            .Where(y => y != null && _serverFilter != y)
-            .SubscribeAsync(async _ => await ServerFilterChanged());
+        this.WhenAnyValue(
+          x => x.ServerFilter,
+          y => y != null && _serverFilter != y)
+              .Subscribe(async c => await ServerFilterChanged(c));
 
         //servers delete
         EditServerCmd = ReactiveCommand.CreateFromTask(async () =>
@@ -250,7 +254,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         AppEvents.DispatcherStatisticsRequested
             .AsObservable()
             .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .SubscribeAsync(async result => await UpdateStatistics(result));
+            .Subscribe(async result => await UpdateStatistics(result));
 
         #endregion AppEvents
 
@@ -336,17 +340,31 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     #region Servers && Groups
 
-    private async Task SubSelectedChangedAsync()
+    private async Task SubSelectedChangedAsync(bool c)
     {
+        if (!c)
+        {
+            return;
+        }
         _config.SubIndexId = SelectedSub?.Id;
 
         await RefreshServers();
 
-        await ProfilesFocusInteraction.HandleSafe(RxVoid.Default);
+        try
+        {
+            await ProfilesFocusInteraction.Handle(Unit.Default);
+        }
+        catch (UnhandledInteractionException<Unit, Unit>)
+        {
+        }
     }
 
-    private async Task ServerFilterChanged()
+    private async Task ServerFilterChanged(bool c)
     {
+        if (!c)
+        {
+            return;
+        }
         _serverFilter = ServerFilter;
         if (_serverFilter.IsNullOrEmpty())
         {
@@ -366,8 +384,10 @@ public partial class ProfilesViewModel : MyReactiveObject
     public async Task RefreshServersBiz()
     {
         var lstModel = await GetProfileItemsEx(_config.SubIndexId, _serverFilter);
+        _lstProfile = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(lstModel)) ?? [];
 
-        ProfileItems.ReplaceRange(lstModel ?? []);
+        ProfileItems.Clear();
+        ProfileItems.AddRange(lstModel ?? []);
         if (lstModel?.Count > 0)
         {
             ProfileItemModel? selected = null;
@@ -380,15 +400,22 @@ public partial class ProfilesViewModel : MyReactiveObject
             SelectedProfile = selected ?? lstModel.First();
         }
 
-        await DispatcherRefreshServersBizInteraction.HandleSafe(RxVoid.Default);
+        try
+        {
+            await DispatcherRefreshServersBizInteraction.Handle(Unit.Default);
+        }
+        catch (UnhandledInteractionException<Unit, Unit>)
+        {
+        }
     }
 
     public async Task RefreshSubscriptions()
     {
-        var subItems = await ConfigDbQuery.SubItems();
+        var subItems = await AppManager.Instance.SubItems();
         subItems.Insert(0, new SubItem { Remarks = ResUI.AllGroupServers });
 
-        SubItems.ReplaceRange(subItems);
+        SubItems.Clear();
+        SubItems.AddRange(subItems);
 
         SelectedSub = (_config.SubIndexId.IsNotEmpty()
                         ? subItems.FirstOrDefault(t => t.Id == _config.SubIndexId)
@@ -397,14 +424,14 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task AdjustMainLvColWidth()
     {
-        await AdjustMainLvColWidthInteraction.HandleSafe(RxVoid.Default);
+        await AdjustMainLvColWidthInteraction.Handle(Unit.Default);
     }
 
     private async Task<List<ProfileItemModel>?> GetProfileItemsEx(string subid, string filter)
     {
-        var lstModel = await ConfigDbQuery.ProfileModels(_config.SubIndexId, filter);
+        var lstModel = await AppManager.Instance.ProfileModels(_config.SubIndexId, filter);
 
-        await ConfigTextHandler.SetDefaultServer(lstModel);
+        await ConfigHandler.SetDefaultServer(_config, lstModel);
 
         var lstServerStat = (_config.GuiItem.EnableStatistics ? StatisticsManager.Instance.ServerStat : null) ?? [];
         var lstProfileExs = await ProfileExManager.Instance.GetProfileExs();
@@ -453,10 +480,10 @@ public partial class ProfilesViewModel : MyReactiveObject
             return null;
         }
 
-        var orderProfiles = SelectedProfiles?.OrderBy(t => t.Sort).ToList();
+        var orderProfiles = SelectedProfiles?.OrderBy(t => t.Sort);
         if (latest)
         {
-            lstSelected.AddRange(await ConfigDbQuery.GetProfileItemsOrderedByIndexIds(orderProfiles.Select(sp => sp?.IndexId)));
+            lstSelected.AddRange(await AppManager.Instance.GetProfileItemsOrderedByIndexIds(orderProfiles.Select(sp => sp?.IndexId)));
         }
         else
         {
@@ -472,7 +499,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             return;
         }
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        var item = await AppManager.Instance.GetProfileItem(SelectedProfile.IndexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
@@ -481,7 +508,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         var eConfigType = item.ConfigType;
 
         bool? ret = false;
-        if (eConfigType is EConfigType.Custom or EConfigType.Outbound)
+        if (eConfigType == EConfigType.Custom)
         {
             var addServer2ViewModel = new AddServer2ViewModel(item);
             ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(addServer2ViewModel);
@@ -512,7 +539,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             return;
         }
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        var item = await AppManager.Instance.GetProfileItem(SelectedProfile.IndexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
@@ -545,13 +572,13 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             return;
         }
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
+        if (await ShowYesNoInteraction.Handle(ResUI.RemoveServer) == false)
         {
             return;
         }
         var exists = lstSelected.Exists(t => t.IndexId == _config.IndexId);
 
-        await ConfigDbHandler.RemoveServers(lstSelected);
+        await ConfigHandler.RemoveServers(_config, lstSelected);
         NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
         if (lstSelected.Count == ProfileItems.Count)
         {
@@ -566,12 +593,12 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     private async Task RemoveDuplicateServer()
     {
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
+        if (await ShowYesNoInteraction.Handle(ResUI.RemoveServer) == false)
         {
             return;
         }
 
-        var tuple = await ConfigDbHandler.DedupServerList(_config.SubIndexId);
+        var tuple = await ConfigHandler.DedupServerList(_config, _config.SubIndexId);
         if (tuple.Item1 > 0 || tuple.Item2 > 0)
         {
             await RefreshServers();
@@ -587,7 +614,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             return;
         }
-        if (await ConfigDbHandler.CopyServer(lstSelected) == 0)
+        if (await ConfigHandler.CopyServer(_config, lstSelected) == 0)
         {
             await RefreshServers();
             NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
@@ -613,14 +640,14 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             return;
         }
-        var item = await ConfigDbQuery.GetProfileItem(indexId);
+        var item = await AppManager.Instance.GetProfileItem(indexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
             return;
         }
 
-        if (await ConfigTextHandler.SetDefaultServerIndex(indexId) == 0)
+        if (await ConfigHandler.SetDefaultServerIndex(_config, indexId) == 0)
         {
             await RefreshServers();
             Reload();
@@ -629,7 +656,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task ShareServerAsync()
     {
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        var item = await AppManager.Instance.GetProfileItem(SelectedProfile.IndexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
@@ -641,12 +668,12 @@ public partial class ProfilesViewModel : MyReactiveObject
             return;
         }
 
-        await ShareServerInteraction.HandleSafe(url);
+        await ShareServerInteraction.Handle(url);
     }
 
     private async Task GenGroupAllServer()
     {
-        var ret = await ConfigDbHandler.AddGroupAllServer(SelectedSub);
+        var ret = await ConfigHandler.AddGroupAllServer(_config, SelectedSub);
         if (ret.Success != true)
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
@@ -658,7 +685,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     private async Task GenGroupRegionServer()
     {
-        var ret = await ConfigDbHandler.AddGroupRegionServer(SelectedSub);
+        var ret = await ConfigHandler.AddGroupRegionServer(_config, SelectedSub);
         if (ret.Success != true)
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
@@ -678,7 +705,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
         _dicHeaderSort.TryAdd(colName, true);
         _dicHeaderSort.TryGetValue(colName, out var asc);
-        if (await ConfigDbHandler.SortServers(_config.SubIndexId, colName, asc) != 0)
+        if (await ConfigHandler.SortServers(_config, _config.SubIndexId, colName, asc) != 0)
         {
             return;
         }
@@ -688,21 +715,26 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task RemoveInvalidServerResult()
     {
-        var count = await ConfigDbHandler.RemoveInvalidServerResult(_config.SubIndexId);
+        var count = await ConfigHandler.RemoveInvalidServerResult(_config, _config.SubIndexId);
         await RefreshServers();
         NoticeManager.Instance.Enqueue(string.Format(ResUI.RemoveInvalidServerResultTip, count));
     }
 
     //move server
-    private async Task MoveToGroup()
+    private async Task MoveToGroup(bool c)
     {
+        if (!c)
+        {
+            return;
+        }
+
         var lstSelected = await GetProfileItems(true);
         if (lstSelected == null)
         {
             return;
         }
 
-        await ConfigDbHandler.MoveToGroup(lstSelected, SelectedMoveToGroup.Id);
+        await ConfigHandler.MoveToGroup(_config, lstSelected, SelectedMoveToGroup.Id);
         NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
 
         await RefreshServers();
@@ -712,15 +744,19 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task MoveServer(EMove eMove)
     {
-        var lstProfile = ProfileItems?.Select(t => t.IndexId).ToList() ?? [];
-        var index = lstProfile.IndexOf(SelectedProfile.IndexId);
-        if (index < 0)
+        var item = _lstProfile.FirstOrDefault(t => t.IndexId == SelectedProfile.IndexId);
+        if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
             return;
         }
 
-        if (await ConfigDbHandler.MoveServer(lstProfile, index, eMove) == 0)
+        var index = _lstProfile.IndexOf(item);
+        if (index < 0)
+        {
+            return;
+        }
+        if (await ConfigHandler.MoveServer(_config, _lstProfile, index, eMove) == 0)
         {
             await RefreshServers();
         }
@@ -731,37 +767,10 @@ public partial class ProfilesViewModel : MyReactiveObject
         var targetIndex = ProfileItems.IndexOf(targetItem);
         if (startIndex >= 0 && targetIndex >= 0 && startIndex != targetIndex)
         {
-            var lstProfile = ProfileItems?.Select(t => t.IndexId).ToList() ?? [];
-            if (await ConfigDbHandler.MoveServer(lstProfile, startIndex, EMove.Position, targetIndex) == 0)
+            if (await ConfigHandler.MoveServer(_config, _lstProfile, startIndex, EMove.Position, targetIndex) == 0)
             {
                 await RefreshServers();
             }
-        }
-    }
-
-    public async Task MoveServersTo(
-        IReadOnlyList<int> sourceIndices,
-        int insertIndex)
-    {
-        if (sourceIndices.Count == 0 ||
-            insertIndex < 0 ||
-            insertIndex > ProfileItems.Count)
-        {
-            return;
-        }
-
-        var orderedProfileIds = ProfileItems
-            .Select(item => item.IndexId)
-            .ToList();
-
-        var result = await ConfigDbHandler.MoveServersTo(
-            orderedProfileIds,
-            sourceIndices,
-            insertIndex);
-
-        if (result == 0)
-        {
-            await RefreshServers();
         }
     }
 
@@ -775,7 +784,7 @@ public partial class ProfilesViewModel : MyReactiveObject
                 actionType = ESpeedActionType.Realping;
             }
 
-            lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
+            lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort)));
         }
         else
         {
@@ -789,9 +798,10 @@ public partial class ProfilesViewModel : MyReactiveObject
 
         _speedtestService ??= new SpeedtestService(_config, async (SpeedTestResult result) =>
         {
-            RxSchedulers.MainThreadScheduler.Schedule(() =>
+            RxSchedulers.MainThreadScheduler.Schedule(result, (scheduler, result) =>
             {
                 _ = SetSpeedTestResult(result);
+                return Disposable.Empty;
             });
             await Task.CompletedTask;
         });
@@ -805,7 +815,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     private async Task Export2ClientConfigAsync(bool blClipboard)
     {
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        var item = await AppManager.Instance.GetProfileItem(SelectedProfile.IndexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
@@ -827,13 +837,13 @@ public partial class ProfilesViewModel : MyReactiveObject
             }
             else
             {
-                await SetClipboardDataInteraction.HandleSafe((string)result.Data);
+                await SetClipboardDataInteraction.Handle((string)result.Data);
                 NoticeManager.Instance.SendMessage(ResUI.OperationSuccess);
             }
         }
         else
         {
-            await SaveFileDialogInteraction.HandleSafe(item);
+            await SaveFileDialogInteraction.Handle(item);
         }
     }
 
@@ -882,11 +892,11 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             if (blEncode)
             {
-                await SetClipboardDataInteraction.HandleSafe(Utils.Base64Encode(sb.ToString()));
+                await SetClipboardDataInteraction.Handle(Utils.Base64Encode(sb.ToString()));
             }
             else
             {
-                await SetClipboardDataInteraction.HandleSafe(sb.ToString());
+                await SetClipboardDataInteraction.Handle(sb.ToString());
             }
             NoticeManager.Instance.SendMessage(ResUI.BatchExportURLSuccessfully);
         }
@@ -909,7 +919,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
         if (!result.IsNullOrEmpty())
         {
-            await SetClipboardDataInteraction.HandleSafe(result);
+            await SetClipboardDataInteraction.Handle(result);
             NoticeManager.Instance.SendMessage(ResUI.BatchExportURLSuccessfully);
         }
         else
@@ -931,7 +941,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         }
         else
         {
-            item = await ConfigDbQuery.GetSubItem(_config.SubIndexId);
+            item = await AppManager.Instance.GetSubItem(_config.SubIndexId);
             if (item is null)
             {
                 return;
@@ -941,26 +951,26 @@ public partial class ProfilesViewModel : MyReactiveObject
         if (await AppManager.Instance.WindowDialog.ShowDialogAsync(subEditViewModel) == true)
         {
             await RefreshSubscriptions();
-            await SubSelectedChangedAsync();
+            await SubSelectedChangedAsync(true);
         }
     }
 
     private async Task DeleteSubAsync()
     {
-        var item = await ConfigDbQuery.GetSubItem(_config.SubIndexId);
+        var item = await AppManager.Instance.GetSubItem(_config.SubIndexId);
         if (item is null)
         {
             return;
         }
 
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
+        if (await ShowYesNoInteraction.Handle(ResUI.RemoveServer) == false)
         {
             return;
         }
-        await ConfigDbHandler.DeleteSubItem(item.Id);
+        await ConfigHandler.DeleteSubItem(_config, item.Id);
 
         await RefreshSubscriptions();
-        await SubSelectedChangedAsync();
+        await SubSelectedChangedAsync(true);
     }
 
     #endregion Subscription
