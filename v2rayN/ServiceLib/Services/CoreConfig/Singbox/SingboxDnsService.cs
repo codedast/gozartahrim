@@ -131,14 +131,6 @@ public partial class CoreConfigSingboxService
                 type = "fakeip",
                 inet4_range = fakeipRange,
             };
-            if (simpleDnsItem.FakeIPv6 == true && simpleDnsItem.BlockAAAAQuery != true)
-            {
-                if (!FakeIPUtils.TryParseIPv6Range(simpleDnsItem.FakeIPv6Range, out var range6, out _))
-                {
-                    throw new ArgumentException("Invalid IPv6 FakeIP range.");
-                }
-                fakeip.inet6_range = range6;
-            }
             _coreConfig.dns.servers.Add(fakeip);
         }
     }
@@ -373,16 +365,9 @@ public partial class CoreConfigSingboxService
                         rule4ExpectedIPs = JsonUtils.DeepCopy(rule);
                         rule4ExpectedIPs.geosite = regionGeosite;
                     }
-                    if (rule.geosite?.Count > 0
-                        || rule.domain?.Count > 0
-                        || rule.domain_keyword?.Count > 0
-                        || rule.domain_regex?.Count > 0
-                        || rule.domain_suffix?.Count > 0)
-                    {
-                        AddRules(rule, item, directDnsList);
-                    }
                 }
-                else
+
+                if (rule.geosite?.Count > 0 || rule.domain?.Count > 0)
                 {
                     AddRules(rule, item, directDnsList);
                 }
@@ -542,7 +527,6 @@ public partial class CoreConfigSingboxService
         _coreConfig.route.default_domain_resolver = new()
         {
             server = Global.SingboxDirectDNSTag,
-            strategy = GetDefaultDomainResolverStrategy(),
         };
     }
 

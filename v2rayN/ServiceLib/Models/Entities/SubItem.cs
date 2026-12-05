@@ -1,5 +1,6 @@
 namespace ServiceLib.Models.Entities;
 
+[Serializable]
 public class SubItem
 {
     [PrimaryKey]
@@ -36,11 +37,4 @@ public class SubItem
     public string? Memo { get; set; }
 
     public ECoreType? CustomCoreType { get; set; }
-
-    public string? PreResolver { get; set; }
-    /// <summary>
-    /// Opt-in per subscription group: AutoConnectManager only tests/switches within groups that
-    /// have this explicitly enabled, never globally across every subscription.
-    /// </summary>
-    public bool AutoConnectEnabled { get; set; }
 }

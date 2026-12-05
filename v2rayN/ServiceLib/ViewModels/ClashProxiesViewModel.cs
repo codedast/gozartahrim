@@ -2,12 +2,12 @@ namespace ServiceLib.ViewModels;
 
 public partial class ClashProxiesViewModel : MyReactiveObject
 {
-    private const int _delayTimeout = 99999999;
+    private readonly int _delayTimeout = 99999999;
     private ClashItem _clashItem = new();
 
     public ClashProxiesViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         ProxiesReloadCmd = ReactiveCommand.CreateFromTask(async () =>
         {
@@ -61,7 +61,12 @@ public partial class ClashProxiesViewModel : MyReactiveObject
             cancelDisposable.DisposeWith(disposables);
             var token = cancelDisposable.Token;
 
-            Task.Run(() => GetClashProxiesTask(token));
+            Task.Factory.StartNew(
+                async () => await GetClashProxiesTask(token),
+                token,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default
+            );
         });
     }
 
@@ -108,9 +113,9 @@ public partial class ClashProxiesViewModel : MyReactiveObject
         try
         {
             var numOfExecuted = 1;
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-            while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+            while (!token.IsCancellationRequested)
             {
+                await Task.Delay(1000, token);
                 numOfExecuted++;
                 if (!(AutoRefresh && AppManager.Instance.ShowInTaskbar &&
                       AppManager.Instance.IsRunningCore(ECoreType.sing_box)))
@@ -235,11 +240,6 @@ public partial class ClashProxiesViewModel : MyReactiveObject
         {
             return;
         }
-        var dicCurrentDetails = new Dictionary<string, ClashProxyModel>();
-        foreach (var item in ProxyDetails)
-        {
-            dicCurrentDetails.TryAdd(item.Name, item);
-        }
         var lstDetails = new List<ClashProxyModel>();
         foreach (var item in proxy.all)
         {
@@ -248,29 +248,15 @@ public partial class ClashProxiesViewModel : MyReactiveObject
             {
                 continue;
             }
-            var delay = -1;
-            var hasData = false;
-
-            if (proxy2.history is { Count: > 0 })
-            {
-                delay = proxy2.history.Last().delay;
-                hasData = true;
-            }
-            else if (dicCurrentDetails.TryGetValue(item, out var detail))
-            {
-                delay = detail.Delay;
-                hasData = true;
-            }
-
-            var isValidDelay = delay is > 0 and not _delayTimeout;
+            var delay = proxy2.history?.Count > 0 ? proxy2.history.Last().delay : -1;
 
             lstDetails.Add(new ClashProxyModel
             {
                 IsActive = item == proxy.now,
                 Name = item,
                 Type = proxy2.type,
-                Delay = isValidDelay ? delay : _delayTimeout,
-                DelayName = !hasData ? string.Empty : (isValidDelay ? $"{delay}ms" : "-1"),
+                Delay = delay <= 0 ? _delayTimeout : delay,
+                DelayName = delay <= 0 ? string.Empty : $"{delay}ms",
             });
         }
         // sort
@@ -359,7 +345,7 @@ public partial class ClashProxiesViewModel : MyReactiveObject
     private async Task TestGroupProxiesDelay()
     {
         var groupProxy = TryGetProxy(SelectedGroup.Name);
-        if (!Global.allowSelectType.Contains(groupProxy?.type, StringComparer.OrdinalIgnoreCase))
+        if (!Global.allowSelectType.Contains(groupProxy?.type))
         {
             return;
         }
@@ -381,9 +367,8 @@ public partial class ClashProxiesViewModel : MyReactiveObject
         {
             return;
         }
-        var isValid = int.TryParse(result.Delay, out var delay) && delay > 0 && delay != _delayTimeout;
-        detail.Delay = isValid ? delay : _delayTimeout;
-        detail.DelayName = isValid ? $"{delay}ms" : "-1";
+        detail.Delay = Convert.ToInt32(result.Delay);
+        detail.DelayName = $"{detail.Delay}ms";
         await Task.CompletedTask;
     }
 

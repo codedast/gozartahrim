@@ -44,6 +44,7 @@ public class Route4Sbox
     public string? final { get; set; }
 }
 
+[Serializable]
 public class Rule4Sbox
 {
     public string? outbound { get; set; }
@@ -102,6 +103,7 @@ public class Rule4Sbox
     public bool? speculative { get; set; }
 }
 
+[Serializable]
 public class Inbound4Sbox
 {
     public string type { get; set; }
@@ -114,7 +116,6 @@ public class Inbound4Sbox
     public bool? auto_route { get; set; }
     public bool? strict_route { get; set; }
     public string? stack { get; set; }
-    public string? dns_mode { get; set; }
     public List<User4Sbox> users { get; set; }
     public List<string>? route_exclude_address { get; set; }
 }
@@ -127,13 +128,14 @@ public class User4Sbox
 
 public class Outbound4Sbox : BaseServer4Sbox
 {
+    public string? server { get; set; }
+    public int? server_port { get; set; }
     public List<string>? server_ports { get; set; }
     public string? uuid { get; set; }
     public string? security { get; set; }
     public int? alter_id { get; set; }
     public string? flow { get; set; }
     public string? hop_interval { get; set; }
-    public string? hop_interval_max { get; set; }
     public int? up_mbps { get; set; }
     public int? down_mbps { get; set; }
     public string? auth_str { get; set; }
@@ -169,10 +171,6 @@ public class Endpoints4Sbox : BaseServer4Sbox
     public string? udp_timeout { get; set; }
     public int? workers { get; set; }
     public List<Peer4Sbox> peers { get; set; }
-    public string? username { get; set; }
-    public string? password { get; set; }
-    public string? path { get; set; }
-    public Dictionary<string, List<string>>? headers { get; set; }
 }
 
 public class Peer4Sbox
@@ -232,7 +230,7 @@ public class Reality4Sbox
 public class Transport4Sbox
 {
     public string? type { get; set; }
-    public JsonNode? host { get; set; }
+    public object? host { get; set; }
     public string? path { get; set; }
     public Headers4Sbox? headers { get; set; }
 
@@ -273,8 +271,10 @@ public class Server4Sbox : BaseServer4Sbox
     public string? inet4_range { get; set; }
     public string? inet6_range { get; set; }
     public string? client_subnet { get; set; }
+    public string? server { get; set; }
     public new string? domain_resolver { get; set; }
     [JsonPropertyName("interface")] public string? Interface { get; set; }
+    public int? server_port { get; set; }
     public string? path { get; set; }
     public Headers4Sbox? headers { get; set; }
 
@@ -359,6 +359,4 @@ public abstract class BaseServer4Sbox : DialFields4Sbox
 {
     public string type { get; set; }
     public string tag { get; set; }
-    public string? server { get; set; }
-    public int? server_port { get; set; }
 }

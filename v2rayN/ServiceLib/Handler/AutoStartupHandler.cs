@@ -1,3 +1,5 @@
+using System.Security.Principal;
+
 namespace ServiceLib.Handler;
 
 public static class AutoStartupHandler
@@ -10,8 +12,7 @@ public static class AutoStartupHandler
         {
             await ClearTaskWindows();
 
-            // Custom: always keep the elevated logon task on Windows
-            if (config.GuiItem.AutoRun || Utils.IsAdministrator())
+            if (config.GuiItem.AutoRun)
             {
                 await SetTaskWindows();
             }
@@ -62,11 +63,11 @@ public static class AutoStartupHandler
             var exePath = Utils.GetExePath();
             if (Utils.IsAdministrator())
             {
-                AutoStartTaskService(autoRunName, exePath, "");
+                AutoStartTaskService(autoRunName, exePath, Gozar.GozarStartup.AutostartArg);
             }
             else
             {
-                WindowsUtils.RegWriteValue(Global.AutoRunRegPath, autoRunName, exePath.AppendQuotes());
+                WindowsUtils.RegWriteValue(Global.AutoRunRegPath, autoRunName, $"{exePath.AppendQuotes()} {Gozar.GozarStartup.AutostartArg}");
             }
         }
         catch (Exception ex)
@@ -84,9 +85,8 @@ public static class AutoStartupHandler
     /// <param name="description"></param>
     /// <exception cref="ArgumentNullException"></exception>
     [SupportedOSPlatform("windows")]
-    public static void AutoStartTaskService(string taskName, string fileName, string description)
+    public static void AutoStartTaskService(string taskName, string fileName, string arguments)
     {
-#if false
         if (taskName.IsNullOrEmpty())
         {
             return;
@@ -94,18 +94,18 @@ public static class AutoStartupHandler
 
         var logonUser = WindowsIdentity.GetCurrent().Name;
         using var taskService = new Microsoft.Win32.TaskScheduler.TaskService();
-        var tasks = taskService.RootFolder.GetTasks(new Regex(taskName));
         if (fileName.IsNullOrEmpty())
         {
-            foreach (var t in tasks)
+            // gozar: exact name only, so the separate on-demand "open" task is not removed with it.
+            if (taskService.GetTask(taskName) is not null)
             {
-                taskService.RootFolder.DeleteTask(t.Name);
+                taskService.RootFolder.DeleteTask(taskName);
             }
             return;
         }
 
         var task = taskService.NewTask();
-        task.RegistrationInfo.Description = description;
+        task.RegistrationInfo.Description = "gozar: start with Windows (with administrator rights for TUN and the kill switch)";
         task.Settings.DisallowStartIfOnBatteries = false;
         task.Settings.StopIfGoingOnBatteries = false;
         task.Settings.RunOnlyIfIdle = false;
@@ -114,92 +114,30 @@ public static class AutoStartupHandler
         task.Settings.Priority = ProcessPriorityClass.Normal;
         task.Triggers.Add(new Microsoft.Win32.TaskScheduler.LogonTrigger { UserId = logonUser });
         task.Principal.RunLevel = Microsoft.Win32.TaskScheduler.TaskRunLevel.Highest;
-        task.Actions.Add(new Microsoft.Win32.TaskScheduler.ExecAction(fileName.AppendQuotes(), null, Path.GetDirectoryName(fileName)));
+        // gozar: the arguments (e.g. --autostart) belong to the action; upstream passed them as the description.
+        task.Actions.Add(new Microsoft.Win32.TaskScheduler.ExecAction(fileName.AppendQuotes(), arguments.IsNullOrEmpty() ? null : arguments, Path.GetDirectoryName(fileName)));
 
         taskService.RootFolder.RegisterTaskDefinition(taskName, task);
-#endif
-        if (string.IsNullOrEmpty(taskName))
-        {
-            return;
-        }
-
-        RunSchtasks($"/Delete /TN \"{taskName}\" /F");
-
-        if (string.IsNullOrEmpty(fileName))
-        {
-            return;
-        }
-
-        var workingDir = Path.GetDirectoryName(fileName) ?? string.Empty;
-
-        var taskXml = EmbedUtils.GetEmbedText(Global.TaskXmlTemplateFileName);
-
-        taskXml = taskXml
-            .Replace("{{DESCRIPTION}}", System.Security.SecurityElement.Escape(description ?? ""))
-            .Replace("{{EXEC_PATH}}", System.Security.SecurityElement.Escape(fileName ?? ""))
-            .Replace("{{ARGUMENTS}}", string.Empty)
-            .Replace("{{WORKING_DIRECTORY}}", System.Security.SecurityElement.Escape(workingDir ?? ""));
-
-        var taskXmlFileName = Utils.GetTempPath($"{Utils.GetGuid(false)}.xml");
-
-        File.WriteAllText(taskXmlFileName, taskXml);
-
-        RunSchtasks(
-            "/Create",
-            "/TN", taskName,
-            "/XML", taskXmlFileName,
-            "/F"
-        );
-    }
-
-    private static bool RunSchtasks(params string[] arguments)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = "schtasks.exe",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-
-        foreach (var argument in arguments)
-        {
-            psi.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(psi);
-
-        if (process == null)
-        {
-            return false;
-        }
-
-        process.WaitForExit();
-
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        if (!string.IsNullOrEmpty(output))
-        {
-            Logging.SaveLog($"RunSchtasks output: {output}");
-        }
-        if (!string.IsNullOrEmpty(error))
-        {
-            Logging.SaveLog($"RunSchtasks error: {error}");
-        }
-
-        return process.ExitCode == 0;
     }
 
     /// <summary>
-    /// Custom: start the app through its elevated scheduled task (no UAC prompt).
-    /// Returns false when the task does not exist yet.
+    /// gozar: administrator rights are granted once (installer / first elevation) by registering the
+    /// elevated logon task. A later non-elevated launch starts that task instead of asking UAC again.
+    /// Returns true when the task exists and was started.
     /// </summary>
-    public static bool RunTaskWindows()
+    [SupportedOSPlatform("windows")]
+    public static bool RunElevatedTask()
     {
         try
         {
-            return RunSchtasks("/Run", "/TN", GetAutoRunNameWindows());
+            using var taskService = new Microsoft.Win32.TaskScheduler.TaskService();
+            var task = taskService.GetTask(GetOpenTaskName());
+            if (task is null || !task.Enabled)
+            {
+                return false;
+            }
+            task.Run();
+            return true;
         }
         catch (Exception ex)
         {
@@ -209,22 +147,66 @@ public static class AutoStartupHandler
     }
 
     /// <summary>
-    /// Custom: on Windows make sure the app runs elevated.
-    /// Uses the scheduled task when it exists, otherwise asks UAC once.
-    /// Returns true when this (non-elevated) process should exit.
+    /// gozar: on-demand elevated task (no trigger, no arguments) that opens gozar's window with admin
+    /// rights. Registered whenever gozar runs elevated, independent of "start with Windows".
     /// </summary>
-    public static bool RelaunchElevatedIfNeeded()
+    [SupportedOSPlatform("windows")]
+    public static void EnsureOpenTask()
     {
-        if (!Utils.IsWindows() || Utils.IsAdministrator())
+        if (!Utils.IsAdministrator())
         {
-            return false;
+            return;
         }
-        if (RunTaskWindows())
+        try
         {
-            return true;
+            var exePath = Utils.GetExePath();
+            using var taskService = new Microsoft.Win32.TaskScheduler.TaskService();
+            var existing = taskService.GetTask(GetOpenTaskName());
+            if (existing?.Definition.Actions.FirstOrDefault() is Microsoft.Win32.TaskScheduler.ExecAction a
+                && a.Path.Trim('"').Equals(exePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            var task = taskService.NewTask();
+            task.RegistrationInfo.Description = "gozar: open with administrator rights without asking again";
+            task.Settings.DisallowStartIfOnBatteries = false;
+            task.Settings.StopIfGoingOnBatteries = false;
+            task.Settings.ExecutionTimeLimit = TimeSpan.Zero;
+            task.Settings.MultipleInstances = Microsoft.Win32.TaskScheduler.TaskInstancesPolicy.Parallel;
+            task.Principal.UserId = WindowsIdentity.GetCurrent().Name;
+            task.Principal.LogonType = Microsoft.Win32.TaskScheduler.TaskLogonType.InteractiveToken;
+            task.Principal.RunLevel = Microsoft.Win32.TaskScheduler.TaskRunLevel.Highest;
+            task.Actions.Add(new Microsoft.Win32.TaskScheduler.ExecAction(exePath.AppendQuotes(), null, Path.GetDirectoryName(exePath)));
+            taskService.RootFolder.RegisterTaskDefinition(GetOpenTaskName(), task);
         }
-        return ProcUtils.RebootAsAdmin();
+        catch (Exception ex)
+        {
+            Logging.SaveLog(_tag, ex);
+        }
     }
+
+    /// <summary>gozar: removes both gozar tasks (uninstall).</summary>
+    [SupportedOSPlatform("windows")]
+    public static void RemoveAllTasks()
+    {
+        try
+        {
+            using var taskService = new Microsoft.Win32.TaskScheduler.TaskService();
+            foreach (var name in new[] { GetAutoRunNameWindows(), GetOpenTaskName() })
+            {
+                if (taskService.GetTask(name) is not null)
+                {
+                    taskService.RootFolder.DeleteTask(name);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logging.SaveLog(_tag, ex);
+        }
+    }
+
+    private static string GetOpenTaskName() => GetAutoRunNameWindows() + "_open";
 
     private static string GetAutoRunNameWindows()
     {
@@ -287,16 +269,19 @@ public static class AutoStartupHandler
     {
         try
         {
-            // Do not "launchctl unload" the agent: launchd then terminates the job's processes, which is
-            // v2rayN itself when it was started at login. The agent only runs at load, so removing the
-            // plist is enough to stop the next start.
-            File.Delete(GetLaunchAgentPathMacOS());
+            var launchAgentPath = GetLaunchAgentPathMacOS();
+            if (File.Exists(launchAgentPath))
+            {
+                var args = new[] { "-c", $"launchctl unload -w \"{launchAgentPath}\"" };
+                await Utils.GetCliWrapOutput(Global.LinuxBash, args);
+
+                File.Delete(launchAgentPath);
+            }
         }
         catch (Exception ex)
         {
             Logging.SaveLog(_tag, ex);
         }
-        await Task.CompletedTask;
     }
 
     [SupportedOSPlatform("macos")]

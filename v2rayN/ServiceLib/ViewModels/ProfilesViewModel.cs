@@ -56,7 +56,6 @@ public partial class ProfilesViewModel : MyReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> ShareServerCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> GenGroupAllServerCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> GenGroupRegionServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AltIpFinderCmd { get; }
 
     //servers move
     public ReactiveCommand<RxVoid, RxVoid> MoveTopCmd { get; }
@@ -95,7 +94,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public ProfilesViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
 
         #region WhenAnyValue && ReactiveCommand
 
@@ -146,10 +145,6 @@ public partial class ProfilesViewModel : MyReactiveObject
         GenGroupRegionServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
             await GenGroupRegionServer();
-        }, canEditRemove);
-        AltIpFinderCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AltIpFinderAsync();
         }, canEditRemove);
 
         //servers move
@@ -385,7 +380,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task RefreshSubscriptions()
     {
-        var subItems = await ConfigDbQuery.SubItems();
+        var subItems = await AppManager.Instance.SubItems();
         subItems.Insert(0, new SubItem { Remarks = ResUI.AllGroupServers });
 
         SubItems.ReplaceRange(subItems);
@@ -402,9 +397,9 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     private async Task<List<ProfileItemModel>?> GetProfileItemsEx(string subid, string filter)
     {
-        var lstModel = await ConfigDbQuery.ProfileModels(_config.SubIndexId, filter);
+        var lstModel = await AppManager.Instance.ProfileModels(_config.SubIndexId, filter);
 
-        await ConfigTextHandler.SetDefaultServer(lstModel);
+        await ConfigHandler.SetDefaultServer(_config, lstModel);
 
         var lstServerStat = (_config.GuiItem.EnableStatistics ? StatisticsManager.Instance.ServerStat : null) ?? [];
         var lstProfileExs = await ProfileExManager.Instance.GetProfileExs();
@@ -453,10 +448,10 @@ public partial class ProfilesViewModel : MyReactiveObject
             return null;
         }
 
-        var orderProfiles = SelectedProfiles?.OrderBy(t => t.Sort).ToList();
+        var orderProfiles = SelectedProfiles?.OrderBy(t => t.Sort);
         if (latest)
         {
-            lstSelected.AddRange(await ConfigDbQuery.GetProfileItemsOrderedByIndexIds(orderProfiles.Select(sp => sp?.IndexId)));
+            lstSelected.AddRange(await AppManager.Instance.GetProfileItemsOrderedByIndexIds(orderProfiles.Select(sp => sp?.IndexId)));
         }
         else
         {
@@ -468,11 +463,18 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task EditServerAsync()
     {
+        // gozar: the editor shows credentials; subscription servers are not viewable.
+        if (!Gozar.GozarPolicy.ConfigExportAllowed && SelectedProfile?.IndexId is { } gid
+            && (await AppManager.Instance.GetProfileItem(gid))?.IsSub == true)
+        {
+            NoticeManager.Instance.Enqueue(Gozar.GozarPolicy.SubServerLockedMessage);
+            return;
+        }
         if (string.IsNullOrEmpty(SelectedProfile?.IndexId))
         {
             return;
         }
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        var item = await AppManager.Instance.GetProfileItem(SelectedProfile.IndexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
@@ -506,38 +508,6 @@ public partial class ProfilesViewModel : MyReactiveObject
         }
     }
 
-    public async Task AltIpFinderAsync()
-    {
-        if (string.IsNullOrEmpty(SelectedProfile?.IndexId))
-        {
-            return;
-        }
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
-        if (item is null)
-        {
-            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
-            return;
-        }
-        if (item.ConfigType != EConfigType.VLESS)
-        {
-            NoticeManager.Instance.Enqueue(ResUI.AltIpFinderOnlyVless);
-            return;
-        }
-
-        var altIpFinderViewModel = new AltIpFinderViewModel(item);
-        // Always refresh regardless of how the dialog was closed (Cancel/Close button, title
-        // bar X, ...): any candidates already added to the DB before closing must still show up
-        // without requiring an app restart. AltIpFinder creates a brand-new SubItem group, so the
-        // sub-group tab list (RefreshSubscriptions) needs reloading too, not just the profile list.
-        await AppManager.Instance.WindowDialog.ShowDialogAsync(altIpFinderViewModel);
-        if (altIpFinderViewModel.CreatedSubId.IsNotEmpty())
-        {
-            _config.SubIndexId = altIpFinderViewModel.CreatedSubId;
-        }
-        await RefreshSubscriptions();
-        await RefreshServers();
-    }
-
     public async Task RemoveServerAsync()
     {
         var lstSelected = await GetProfileItems(true);
@@ -551,7 +521,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         }
         var exists = lstSelected.Exists(t => t.IndexId == _config.IndexId);
 
-        await ConfigDbHandler.RemoveServers(lstSelected);
+        await ConfigHandler.RemoveServers(_config, lstSelected);
         NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
         if (lstSelected.Count == ProfileItems.Count)
         {
@@ -571,7 +541,7 @@ public partial class ProfilesViewModel : MyReactiveObject
             return;
         }
 
-        var tuple = await ConfigDbHandler.DedupServerList(_config.SubIndexId);
+        var tuple = await ConfigHandler.DedupServerList(_config, _config.SubIndexId);
         if (tuple.Item1 > 0 || tuple.Item2 > 0)
         {
             await RefreshServers();
@@ -587,7 +557,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             return;
         }
-        if (await ConfigDbHandler.CopyServer(lstSelected) == 0)
+        if (await ConfigHandler.CopyServer(_config, lstSelected) == 0)
         {
             await RefreshServers();
             NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
@@ -613,14 +583,14 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             return;
         }
-        var item = await ConfigDbQuery.GetProfileItem(indexId);
+        var item = await AppManager.Instance.GetProfileItem(indexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
             return;
         }
 
-        if (await ConfigTextHandler.SetDefaultServerIndex(indexId) == 0)
+        if (await ConfigHandler.SetDefaultServerIndex(_config, indexId) == 0)
         {
             await RefreshServers();
             Reload();
@@ -629,7 +599,12 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task ShareServerAsync()
     {
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        // gozar: configs and subscription links cannot be exported (owner decision).
+        if (!Gozar.GozarPolicy.ConfigExportAllowed)
+        {
+            return;
+        }
+        var item = await AppManager.Instance.GetProfileItem(SelectedProfile.IndexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
@@ -646,7 +621,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     private async Task GenGroupAllServer()
     {
-        var ret = await ConfigDbHandler.AddGroupAllServer(SelectedSub);
+        var ret = await ConfigHandler.AddGroupAllServer(_config, SelectedSub);
         if (ret.Success != true)
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
@@ -658,7 +633,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     private async Task GenGroupRegionServer()
     {
-        var ret = await ConfigDbHandler.AddGroupRegionServer(SelectedSub);
+        var ret = await ConfigHandler.AddGroupRegionServer(_config, SelectedSub);
         if (ret.Success != true)
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
@@ -678,7 +653,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
         _dicHeaderSort.TryAdd(colName, true);
         _dicHeaderSort.TryGetValue(colName, out var asc);
-        if (await ConfigDbHandler.SortServers(_config.SubIndexId, colName, asc) != 0)
+        if (await ConfigHandler.SortServers(_config, _config.SubIndexId, colName, asc) != 0)
         {
             return;
         }
@@ -688,7 +663,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task RemoveInvalidServerResult()
     {
-        var count = await ConfigDbHandler.RemoveInvalidServerResult(_config.SubIndexId);
+        var count = await ConfigHandler.RemoveInvalidServerResult(_config, _config.SubIndexId);
         await RefreshServers();
         NoticeManager.Instance.Enqueue(string.Format(ResUI.RemoveInvalidServerResultTip, count));
     }
@@ -702,7 +677,7 @@ public partial class ProfilesViewModel : MyReactiveObject
             return;
         }
 
-        await ConfigDbHandler.MoveToGroup(lstSelected, SelectedMoveToGroup.Id);
+        await ConfigHandler.MoveToGroup(_config, lstSelected, SelectedMoveToGroup.Id);
         NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
 
         await RefreshServers();
@@ -720,7 +695,7 @@ public partial class ProfilesViewModel : MyReactiveObject
             return;
         }
 
-        if (await ConfigDbHandler.MoveServer(lstProfile, index, eMove) == 0)
+        if (await ConfigHandler.MoveServer(_config, lstProfile, index, eMove) == 0)
         {
             await RefreshServers();
         }
@@ -732,36 +707,10 @@ public partial class ProfilesViewModel : MyReactiveObject
         if (startIndex >= 0 && targetIndex >= 0 && startIndex != targetIndex)
         {
             var lstProfile = ProfileItems?.Select(t => t.IndexId).ToList() ?? [];
-            if (await ConfigDbHandler.MoveServer(lstProfile, startIndex, EMove.Position, targetIndex) == 0)
+            if (await ConfigHandler.MoveServer(_config, lstProfile, startIndex, EMove.Position, targetIndex) == 0)
             {
                 await RefreshServers();
             }
-        }
-    }
-
-    public async Task MoveServersTo(
-        IReadOnlyList<int> sourceIndices,
-        int insertIndex)
-    {
-        if (sourceIndices.Count == 0 ||
-            insertIndex < 0 ||
-            insertIndex > ProfileItems.Count)
-        {
-            return;
-        }
-
-        var orderedProfileIds = ProfileItems
-            .Select(item => item.IndexId)
-            .ToList();
-
-        var result = await ConfigDbHandler.MoveServersTo(
-            orderedProfileIds,
-            sourceIndices,
-            insertIndex);
-
-        if (result == 0)
-        {
-            await RefreshServers();
         }
     }
 
@@ -775,7 +724,7 @@ public partial class ProfilesViewModel : MyReactiveObject
                 actionType = ESpeedActionType.Realping;
             }
 
-            lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
+            lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort)));
         }
         else
         {
@@ -805,7 +754,12 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     private async Task Export2ClientConfigAsync(bool blClipboard)
     {
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        // gozar: configs and subscription links cannot be exported (owner decision).
+        if (!Gozar.GozarPolicy.ConfigExportAllowed)
+        {
+            return;
+        }
+        var item = await AppManager.Instance.GetProfileItem(SelectedProfile.IndexId);
         if (item is null)
         {
             NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
@@ -861,6 +815,11 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task Export2ShareUrlAsync(bool blEncode)
     {
+        // gozar: configs and subscription links cannot be exported (owner decision).
+        if (!Gozar.GozarPolicy.ConfigExportAllowed)
+        {
+            return;
+        }
         var lstSelected = await GetProfileItems(true);
         if (lstSelected == null)
         {
@@ -894,6 +853,11 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task Export2InnerUrlAsync()
     {
+        // gozar: configs and subscription links cannot be exported (owner decision).
+        if (!Gozar.GozarPolicy.ConfigExportAllowed)
+        {
+            return;
+        }
         var lstSelected = await GetProfileItems(true);
         if (lstSelected == null)
         {
@@ -931,7 +895,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         }
         else
         {
-            item = await ConfigDbQuery.GetSubItem(_config.SubIndexId);
+            item = await AppManager.Instance.GetSubItem(_config.SubIndexId);
             if (item is null)
             {
                 return;
@@ -947,7 +911,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     private async Task DeleteSubAsync()
     {
-        var item = await ConfigDbQuery.GetSubItem(_config.SubIndexId);
+        var item = await AppManager.Instance.GetSubItem(_config.SubIndexId);
         if (item is null)
         {
             return;
@@ -957,7 +921,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             return;
         }
-        await ConfigDbHandler.DeleteSubItem(item.Id);
+        await ConfigHandler.DeleteSubItem(_config, item.Id);
 
         await RefreshSubscriptions();
         await SubSelectedChangedAsync();

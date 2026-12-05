@@ -11,6 +11,7 @@ public partial class StatusBarViewModel : MyReactiveObject
     private static readonly Lazy<StatusBarViewModel> _instance = new(() => new());
     public static StatusBarViewModel Instance => _instance.Value;
 
+    public EventChannel<string> SetDefaultServerRequested { get; } = new();
     public EventChannel<RxVoid> ReloadRequested { get; } = new();
     public EventChannel<RxVoid> AddServerViaScanRequested { get; } = new();
     public EventChannel<RxVoid> AddServerViaClipboardRequested { get; } = new();
@@ -19,8 +20,16 @@ public partial class StatusBarViewModel : MyReactiveObject
 
     public BulkObservableCollection<RoutingItem> RoutingItems { get; } = [];
 
+    public BulkObservableCollection<ComboItem> Servers { get; } = [];
+
     [Reactive]
     public partial RoutingItem SelectedRouting { get; set; }
+
+    [Reactive]
+    public partial ComboItem SelectedServer { get; set; }
+
+    [Reactive]
+    public partial bool BlServers { get; set; }
 
     #endregion ObservableCollection
 
@@ -51,6 +60,9 @@ public partial class StatusBarViewModel : MyReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> SystemProxySetCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> SystemProxyNothingCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> SystemProxyPacCmd { get; }
+
+    [Reactive]
+    public partial bool BlRouting { get; set; }
 
     [Reactive]
     public partial int SystemProxySelected { get; set; }
@@ -86,10 +98,6 @@ public partial class StatusBarViewModel : MyReactiveObject
     [Reactive]
     public partial bool EnableTun { get; set; }
 
-    // Custom: firewall kill switch
-    [Reactive]
-    public partial bool EnableKillSwitch { get; set; }
-
     [Reactive]
     public partial bool BlIsNonWindows { get; set; }
 
@@ -97,18 +105,14 @@ public partial class StatusBarViewModel : MyReactiveObject
 
     public StatusBarViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
         SelectedRouting = new();
+        SelectedServer = new();
         RunningServerToolTipText = GetRunningServerToolTipText("-");
         BlSystemProxyPacVisible = Utils.IsWindows();
         BlIsNonWindows = Utils.IsNonWindows();
 
-        // Custom: on Windows TUN is always on (app runs elevated via the scheduled task)
-        if (Utils.IsWindows() && AllowEnableTun())
-        {
-            _config.TunModeItem.EnableTun = EnableTun = true;
-        }
-        else if (_config.TunModeItem.EnableTun && AllowEnableTun())
+        if (_config.TunModeItem.EnableTun && AllowEnableTun())
         {
             EnableTun = true;
         }
@@ -123,15 +127,14 @@ public partial class StatusBarViewModel : MyReactiveObject
             .Where(y => y != null && !y.Remarks.IsNullOrEmpty())
             .SubscribeAsync(async _ => await RoutingSelectedChangedAsync());
 
+        this.WhenAnyValue(x => x.SelectedServer)
+            .Where(y => y != null && !y.Text.IsNullOrEmpty())
+            .Subscribe(_ => ServerSelectedChanged());
+
         SystemProxySelected = (int)_config.SystemProxyItem.SysProxyType;
         this.WhenAnyValue(x => x.SystemProxySelected)
             .Where(y => y >= 0)
             .SubscribeAsync(async _ => await DoSystemProxySelected());
-
-        EnableKillSwitch = _config.TunModeItem.EnableKillSwitch;
-        this.WhenAnyValue(x => x.EnableKillSwitch)
-            .Skip(1)
-            .SubscribeAsync(async _ => await DoEnableKillSwitch());
 
         this.WhenAnyValue(x => x.EnableTun)
             .SubscribeAsync(async _ => await DoEnableTun());
@@ -213,15 +216,17 @@ public partial class StatusBarViewModel : MyReactiveObject
 
     private async Task Init()
     {
-        await ConfigDbHandler.InitBuiltinRouting();
+        await ConfigHandler.InitBuiltinRouting(_config);
         await RefreshRoutingsMenu();
         await InboundDisplayStatus();
-        // The view refreshes its icon on initialization; interaction handlers are not registered yet.
-        await ChangeSystemProxyAsync(_config.SystemProxyItem.SysProxyType, false);
+        await ChangeSystemProxyAsync(_config.SystemProxyItem.SysProxyType, true);
+
+        BlRouting = true;
     }
 
     private async Task CopyProxyCmdToClipboard()
     {
+
         var cmd = Utils.IsWindows() ? "set" : "export";
         var address = $"{Global.Loopback}:{AppManager.Instance.GetLocalPort(EInboundProtocol.socks)}";
 
@@ -257,8 +262,10 @@ public partial class StatusBarViewModel : MyReactiveObject
 
     public async Task RefreshServersBiz()
     {
+        await RefreshServersMenu();
+
         //display running server
-        var running = await ConfigTextHandler.GetDefaultServer();
+        var running = await ConfigHandler.GetDefaultServer(_config);
         if (running != null)
         {
             RunningServerDisplay = running.GetSummary();
@@ -276,9 +283,41 @@ public partial class StatusBarViewModel : MyReactiveObject
         return Utils.IsLinux() ? Global.AppName : serverInfo;
     }
 
+    private async Task RefreshServersMenu()
+    {
+        var lstModel = await AppManager.Instance.ProfileModels(_config.SubIndexId, "");
+
+        if (lstModel?.Count > _config.GuiItem.TrayMenuServersLimit)
+        {
+            BlServers = false;
+            return;
+        }
+
+        var models = lstModel.Select(it => new ComboItem { ID = it.IndexId, Text = it.GetSummary() }).ToList();
+
+        BlServers = true;
+        Servers.ReplaceRange(models);
+
+        // Update the ItemsSource before SelectedItem so a collection reset does not clear the tray selection.
+        SelectedServer = models.FirstOrDefault(it => it.ID == _config.IndexId) ?? new();
+    }
+
+    private void ServerSelectedChanged()
+    {
+        if (SelectedServer == null)
+        {
+            return;
+        }
+        if (SelectedServer.ID.IsNullOrEmpty())
+        {
+            return;
+        }
+        SetDefaultServerRequested.Publish(SelectedServer.ID);
+    }
+
     public async Task<AvailabilityCheckResult?> TestServerAvailability()
     {
-        var item = await ConfigTextHandler.GetDefaultServer();
+        var item = await ConfigHandler.GetDefaultServer(_config);
         if (item == null)
         {
             return null;
@@ -332,7 +371,7 @@ public partial class StatusBarViewModel : MyReactiveObject
         NoticeManager.Instance.SendMessageEx($"{ResUI.TipChangeSystemProxy} - {_config.SystemProxyItem.SysProxyType}");
 
         SystemProxySelected = (int)_config.SystemProxyItem.SysProxyType;
-        await ConfigTextHandler.SaveConfig();
+        await ConfigHandler.SaveConfig(_config);
     }
 
     public async Task ChangeSystemProxyAsync(ESysProxyType type, bool blChange)
@@ -352,7 +391,7 @@ public partial class StatusBarViewModel : MyReactiveObject
 
     public async Task RefreshRoutingsMenu()
     {
-        var routings = await ConfigDbQuery.RoutingItems();
+        var routings = await AppManager.Instance.RoutingItems();
 
         RoutingItems.ReplaceRange(routings);
 
@@ -366,13 +405,13 @@ public partial class StatusBarViewModel : MyReactiveObject
             return;
         }
 
-        var item = await ConfigDbQuery.GetRoutingItem(SelectedRouting?.Id);
+        var item = await AppManager.Instance.GetRoutingItem(SelectedRouting?.Id);
         if (item is null)
         {
             return;
         }
 
-        if (await ConfigDbHandler.SetDefaultRouting(item) == 0)
+        if (await ConfigHandler.SetDefaultRouting(_config, item) == 0)
         {
             NoticeManager.Instance.SendMessageEx(ResUI.TipChangeRouting);
             ReloadRequested.Publish();
@@ -393,13 +432,6 @@ public partial class StatusBarViewModel : MyReactiveObject
     {
         if (_config.TunModeItem.EnableTun == EnableTun)
         {
-            return;
-        }
-
-        if (Utils.IsWindows() && !EnableTun && AllowEnableTun())
-        {
-            // Custom: TUN cannot be turned off on Windows
-            EnableTun = true;
             return;
         }
 
@@ -425,19 +457,10 @@ public partial class StatusBarViewModel : MyReactiveObject
             }
         }
 
-        await ConfigTextHandler.SaveConfig();
+        await ConfigHandler.SaveConfig(_config);
         ReloadRequested.Publish();
-    }
-
-    private async Task DoEnableKillSwitch()
-    {
-        if (_config.TunModeItem.EnableKillSwitch == EnableKillSwitch)
-        {
-            return;
-        }
-        _config.TunModeItem.EnableKillSwitch = EnableKillSwitch;
-        await ConfigTextHandler.SaveConfig();
-        await KillSwitchHandler.Apply(_config);
+        // gozar: the tray colour shows TUN state, so refresh it here too.
+        await DispatcherRefreshIconInteraction.HandleSafe(RxVoid.Default);
     }
 
     private bool AllowEnableTun()

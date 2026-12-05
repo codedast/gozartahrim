@@ -348,9 +348,10 @@ public class Utils
             .ToList());
     }
 
-    public static List<string> GetEnumNames<TEnum>() where TEnum : struct, Enum
+    public static List<string> GetEnumNames<TEnum>() where TEnum : Enum
     {
-        return Enum.GetValues<TEnum>()
+        return Enum.GetValues(typeof(TEnum))
+            .Cast<TEnum>()
             .Select(e => e.ToString())
             .ToList();
     }
@@ -366,7 +367,8 @@ public class Utils
             .Select(line => line.Trim())
             // skip full-line comments
             .Where(line => !string.IsNullOrWhiteSpace(line) && !line.StartsWith('#'))
-            // split on spaces and tabs; lines that are tab-separated only must be kept as well
+            // ensure line still contains valid parts
+            .Where(line => !string.IsNullOrWhiteSpace(line) && line.Contains(' '))
             .Select(line => line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
             .Where(parts => parts.Length >= 2)
             .GroupBy(parts => parts[0])
@@ -384,7 +386,7 @@ public class Utils
     /// </summary>
     /// <param name="url">Input URL or string</param>
     /// <returns>(domain, scheme, port, path)</returns>
-    public static (string domain, string scheme, int port, string path) ParseUrl(string? url)
+    public static (string domain, string scheme, int port, string path) ParseUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url))
         {
@@ -497,31 +499,6 @@ public class Utils
             _ when strategy.StartsWith("ForceIP") => "ipv4_only",
             _ => null
         };
-    }
-
-    public static List<(string, string)> ParseHeaders(string? headers)
-    {
-        var result = new List<(string, string)>();
-        if (headers.IsNullOrEmpty())
-        {
-            return result;
-        }
-        var lines = headers.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-        foreach (var line in lines)
-        {
-            var parts = line.Split(new[] { ':' }, 2);
-            if (parts.Length != 2)
-            {
-                continue;
-            }
-            var key = parts[0].Trim();
-            var value = parts[1].Trim();
-            if (!string.IsNullOrEmpty(key))
-            {
-                result.Add((key, value));
-            }
-        }
-        return result;
     }
 
     #endregion Conversion Functions
@@ -1129,7 +1106,7 @@ public class Utils
             }
 
             //Check if it is installed by Windows WinGet
-            if (IsWindows() && basePath.Contains("WinGet"))
+            if (IsWindows() && basePath.Contains("Users") && basePath.Contains("WinGet"))
             {
                 return false;
             }
@@ -1439,11 +1416,7 @@ public class Utils
             if (File.Exists(fileName))
             {
                 var currentMode = File.GetUnixFileMode(fileName);
-                var executableMode = currentMode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-                if (currentMode != executableMode)
-                {
-                    File.SetUnixFileMode(fileName, executableMode);
-                }
+                File.SetUnixFileMode(fileName, currentMode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
                 return true;
             }
         }

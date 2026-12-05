@@ -223,15 +223,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Enter a valid IPv6 CIDR range with at least two addresses, for example fc00::/18. 的本地化字符串。
-        /// </summary>
-        public static string FillCorrectFakeIPv6Range {
-            get {
-                return ResourceManager.GetString("FillCorrectFakeIPv6Range", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 Please enter the correct port format. 的本地化字符串。
         /// </summary>
         public static string FillCorrectServerPort {
@@ -538,15 +529,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Pre-resolve server domains 的本地化字符串。
-        /// </summary>
-        public static string LvPreResolve {
-            get {
-                return ResourceManager.GetString("LvPreResolve", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 Previous proxy remarks 的本地化字符串。
         /// </summary>
         public static string LvPrevProfile {
@@ -808,15 +790,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Add [MASQUE] 的本地化字符串。
-        /// </summary>
-        public static string menuAddMasqueServer {
-            get {
-                return ResourceManager.GetString("menuAddMasqueServer", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 Add [NaïveProxy] 的本地化字符串。
         /// </summary>
         public static string menuAddNaiveServer {
@@ -952,15 +925,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Check and Update 的本地化字符串。
-        /// </summary>
-        public static string menuCheckAndUpdate {
-            get {
-                return ResourceManager.GetString("menuCheckAndUpdate", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 Only Check 的本地化字符串。
         /// </summary>
         public static string menuCheckOnly {
@@ -1029,15 +993,6 @@ namespace ServiceLib.Resx {
         public static string menuCopyServer {
             get {
                 return ResourceManager.GetString("menuCopyServer", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Currently frozen first {0} column(s) 的本地化字符串。
-        /// </summary>
-        public static string menuCurrentlyFrozenColumns {
-            get {
-                return ResourceManager.GetString("menuCurrentlyFrozenColumns", resourceCulture);
             }
         }
         
@@ -1186,15 +1141,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Freeze up to this column 的本地化字符串。
-        /// </summary>
-        public static string menuFreezeToThisColumn {
-            get {
-                return ResourceManager.GetString("menuFreezeToThisColumn", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 Full Config Template Setting 的本地化字符串。
         /// </summary>
         public static string menuFullConfigTemplate {
@@ -1236,15 +1182,6 @@ namespace ServiceLib.Resx {
         public static string menuHelp {
             get {
                 return ResourceManager.GetString("menuHelp", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Hide this column 的本地化字符串。
-        /// </summary>
-        public static string menuHideThisColumn {
-            get {
-                return ResourceManager.GetString("menuHideThisColumn", resourceCulture);
             }
         }
         
@@ -1825,15 +1762,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Show columns 的本地化字符串。
-        /// </summary>
-        public static string menuShowColumns {
-            get {
-                return ResourceManager.GetString("menuShowColumns", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 Show or hide the main window 的本地化字符串。
         /// </summary>
         public static string menuShowOrHideMainWindow {
@@ -1949,114 +1877,6 @@ namespace ServiceLib.Resx {
                 return ResourceManager.GetString("menuSubUpdateViaProxy", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Find alternate IPs...
-        /// </summary>
-        public static string menuAltIpFinder {
-            get {
-                return ResourceManager.GetString("menuAltIpFinder", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Alternate IP Finder
-        /// </summary>
-        public static string AltIpFinderTitle {
-            get {
-                return ResourceManager.GetString("AltIpFinderTitle", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   This feature only supports VLESS profiles
-        /// </summary>
-        public static string AltIpFinderOnlyVless {
-            get {
-                return ResourceManager.GetString("AltIpFinderOnlyVless", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Start search
-        /// </summary>
-        public static string AltIpFinderStart {
-            get {
-                return ResourceManager.GetString("AltIpFinderStart", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Cancel
-        /// </summary>
-        public static string AltIpFinderCancel {
-            get {
-                return ResourceManager.GetString("AltIpFinderCancel", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Custom FOFA API Key
-        /// </summary>
-        public static string AltIpFinderFofaApiKey {
-            get {
-                return ResourceManager.GetString("AltIpFinderFofaApiKey", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Leave empty to use the built-in default key
-        /// </summary>
-        public static string AltIpFinderFofaApiKeyTip {
-            get {
-                return ResourceManager.GetString("AltIpFinderFofaApiKeyTip", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   FOFA country code
-        /// </summary>
-        public static string AltIpFinderCountryCode {
-            get {
-                return ResourceManager.GetString("AltIpFinderCountryCode", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Sample count per source
-        /// </summary>
-        public static string AltIpFinderSampleCount {
-            get {
-                return ResourceManager.GetString("AltIpFinderSampleCount", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Test concurrency
-        /// </summary>
-        public static string AltIpFinderConcurrency {
-            get {
-                return ResourceManager.GetString("AltIpFinderConcurrency", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Tested {0}/{1}, valid: {2}
-        /// </summary>
-        public static string AltIpFinderProgress {
-            get {
-                return ResourceManager.GetString("AltIpFinderProgress", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Done. Added {0} valid profiles.
-        /// </summary>
-        public static string AltIpFinderDone {
-            get {
-                return ResourceManager.GetString("AltIpFinderDone", resourceCulture);
-            }
-        }
         
         /// <summary>
         ///   查找类似 System proxy 的本地化字符串。
@@ -2131,15 +1951,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Unfreeze all columns 的本地化字符串。
-        /// </summary>
-        public static string menuUnfreezeAllColumns {
-            get {
-                return ResourceManager.GetString("menuUnfreezeAllColumns", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 {0} Website 的本地化字符串。
         /// </summary>
         public static string menuWebsiteItem {
@@ -2163,51 +1974,6 @@ namespace ServiceLib.Resx {
         public static string MsgCheckUpdateHasNewVersion {
             get {
                 return ResourceManager.GetString("MsgCheckUpdateHasNewVersion", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Checking {0} updates via GitHub API... 的本地化字符串。
-        /// </summary>
-        public static string MsgCheckUpdateViaApi {
-            get {
-                return ResourceManager.GetString("MsgCheckUpdateViaApi", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 GitHub API for {0} is unavailable 的本地化字符串。
-        /// </summary>
-        public static string MsgCheckUpdateViaApiFailed {
-            get {
-                return ResourceManager.GetString("MsgCheckUpdateViaApiFailed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Checking {0} updates via git references... 的本地化字符串。
-        /// </summary>
-        public static string MsgCheckUpdateViaGitRefs {
-            get {
-                return ResourceManager.GetString("MsgCheckUpdateViaGitRefs", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Git references for {0} are unavailable 的本地化字符串。
-        /// </summary>
-        public static string MsgCheckUpdateViaGitRefsFailed {
-            get {
-                return ResourceManager.GetString("MsgCheckUpdateViaGitRefsFailed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Checking {0} updates via release redirect... 的本地化字符串。
-        /// </summary>
-        public static string MsgCheckUpdateViaLatest {
-            get {
-                return ResourceManager.GetString("MsgCheckUpdateViaLatest", resourceCulture);
             }
         }
         
@@ -2383,7 +2149,7 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Not Supported 的本地化字符串。
+        ///   查找类似 Not Support 的本地化字符串。
         /// </summary>
         public static string MsgNotSupport {
             get {
@@ -3094,96 +2860,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Messages 的本地化字符串。
-        /// </summary>
-        public static string menuMessages {
-            get {
-                return ResourceManager.GetString("menuMessages", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 Messages 的本地化字符串。
-        /// </summary>
-        public static string MessagesTitle {
-            get {
-                return ResourceManager.GetString("MessagesTitle", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 Clear all 的本地化字符串。
-        /// </summary>
-        public static string MessagesClearAll {
-            get {
-                return ResourceManager.GetString("MessagesClearAll", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 No messages yet 的本地化字符串。
-        /// </summary>
-        public static string MessagesEmpty {
-            get {
-                return ResourceManager.GetString("MessagesEmpty", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 Clear all messages? 的本地化字符串。
-        /// </summary>
-        public static string MessagesClearConfirm {
-            get {
-                return ResourceManager.GetString("MessagesClearConfirm", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 Admin 的本地化字符串。
-        /// </summary>
-        public static string MessagesSourceAdmin {
-            get {
-                return ResourceManager.GetString("MessagesSourceAdmin", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 Channel 的本地化字符串。
-        /// </summary>
-        public static string MessagesSourceChannel {
-            get {
-                return ResourceManager.GetString("MessagesSourceChannel", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 In-app announcements 的本地化字符串。
-        /// </summary>
-        public static string TbSettingsAnnouncementEnabled {
-            get {
-                return ResourceManager.GetString("TbSettingsAnnouncementEnabled", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 Announcement server URL 的本地化字符串。
-        /// </summary>
-        public static string TbSettingsAnnouncementBaseUrl {
-            get {
-                return ResourceManager.GetString("TbSettingsAnnouncementBaseUrl", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   查找类似 Test announcement now 的本地化字符串。
-        /// </summary>
-        public static string TbSettingsTestAnnouncement {
-            get {
-                return ResourceManager.GetString("TbSettingsTestAnnouncement", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   查找类似 Camouflage domain 的本地化字符串。
         /// </summary>
         public static string TbCamouflageDomain {
@@ -3525,24 +3201,6 @@ namespace ServiceLib.Resx {
         public static string TbFakeIPTips {
             get {
                 return ResourceManager.GetString("TbFakeIPTips", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 IPv6 FakeIP 的本地化字符串。
-        /// </summary>
-        public static string TbFakeIPv6 {
-            get {
-                return ResourceManager.GetString("TbFakeIPv6", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Return fake IPv6 addresses as well. Requires FakeIP to be enabled and AAAA queries to be allowed. 的本地化字符串。
-        /// </summary>
-        public static string TbFakeIPv6Tips {
-            get {
-                return ResourceManager.GetString("TbFakeIPv6Tips", resourceCulture);
             }
         }
         
@@ -5176,20 +4834,20 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
+        ///   查找类似 Tray right-click menu display limit 的本地化字符串。
+        /// </summary>
+        public static string TbSettingsTrayMenuServersLimit {
+            get {
+                return ResourceManager.GetString("TbSettingsTrayMenuServersLimit", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Auto Route 的本地化字符串。
         /// </summary>
         public static string TbSettingsTunAutoRoute {
             get {
                 return ResourceManager.GetString("TbSettingsTunAutoRoute", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 DNS mode 的本地化字符串。
-        /// </summary>
-        public static string TbSettingsTunDnsMode {
-            get {
-                return ResourceManager.GetString("TbSettingsTunDnsMode", resourceCulture);
             }
         }
         
@@ -5410,15 +5068,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Speedtest Settings 的本地化字符串。
-        /// </summary>
-        public static string TbSpeedtestSettings {
-            get {
-                return ResourceManager.GetString("TbSpeedtestSettings", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 Spider X 的本地化字符串。
         /// </summary>
         public static string TbSpiderX {
@@ -5487,15 +5136,6 @@ namespace ServiceLib.Resx {
         public static string TbVerifyPeerCertByName {
             get {
                 return ResourceManager.GetString("TbVerifyPeerCertByName", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Warp 的本地化字符串。
-        /// </summary>
-        public static string TbWarp {
-            get {
-                return ResourceManager.GetString("TbWarp", resourceCulture);
             }
         }
         
@@ -5662,15 +5302,6 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 XDRIVE service 的本地化字符串。
-        /// </summary>
-        public static string TransportHeaderType6 {
-            get {
-                return ResourceManager.GetString("TransportHeaderType6", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 *ws/http upgrade/xhttp path 的本地化字符串。
         /// </summary>
         public static string TransportPathTip1 {
@@ -5712,15 +5343,6 @@ namespace ServiceLib.Resx {
         public static string TransportPathTip5 {
             get {
                 return ResourceManager.GetString("TransportPathTip5", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 XDRIVE remote folder 的本地化字符串。
-        /// </summary>
-        public static string TransportPathTip6 {
-            get {
-                return ResourceManager.GetString("TransportPathTip6", resourceCulture);
             }
         }
         
@@ -5775,96 +5397,6 @@ namespace ServiceLib.Resx {
         public static string UpgradeAppNotExistTip {
             get {
                 return ResourceManager.GetString("UpgradeAppNotExistTip", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 XDRIVE Extra 的本地化字符串。
-        /// </summary>
-        public static string XdriveExtra {
-            get {
-                return ResourceManager.GetString("XdriveExtra", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Raw JSON, format: { XdriveObject } 的本地化字符串。
-        /// </summary>
-        public static string XdriveExtraTip {
-            get {
-                return ResourceManager.GetString("XdriveExtraTip", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Preset Provider 的本地化字符串。
-        /// </summary>
-        public static string XdriveProvider {
-            get {
-                return ResourceManager.GetString("XdriveProvider", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Remote folder (remoteFolder) 的本地化字符串。
-        /// </summary>
-        public static string XdriveRemoteFolder {
-            get {
-                return ResourceManager.GetString("XdriveRemoteFolder", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 S3 Bucket 的本地化字符串。
-        /// </summary>
-        public static string XdriveS3Bucket {
-            get {
-                return ResourceManager.GetString("XdriveS3Bucket", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 S3 Endpoint 的本地化字符串。
-        /// </summary>
-        public static string XdriveS3Endpoint {
-            get {
-                return ResourceManager.GetString("XdriveS3Endpoint", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 S3 Force Path Style 的本地化字符串。
-        /// </summary>
-        public static string XdriveS3PathStyle {
-            get {
-                return ResourceManager.GetString("XdriveS3PathStyle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 S3 Region 的本地化字符串。
-        /// </summary>
-        public static string XdriveS3Region {
-            get {
-                return ResourceManager.GetString("XdriveS3Region", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Secrets (AK,SK / OAuth) 的本地化字符串。
-        /// </summary>
-        public static string XdriveSecrets {
-            get {
-                return ResourceManager.GetString("XdriveSecrets", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Storage service (service) 的本地化字符串。
-        /// </summary>
-        public static string XdriveService {
-            get {
-                return ResourceManager.GetString("XdriveService", resourceCulture);
             }
         }
     }

@@ -1,19 +1,18 @@
 namespace ServiceLib.Services;
 
-public partial class UpdateService(DownloadService downloadService, Config config, Func<bool, string, Task> updateFunc)
+public partial class UpdateService(Config config, Func<bool, string, Task> updateFunc)
 {
     private readonly Config? _config = config;
     private readonly Func<bool, string, Task>? _updateFunc = updateFunc;
     private static readonly string _tag = "UpdateService";
 
-    private GitHubReleaseSource ReleaseSource => field ??= new(downloadService, progress => UpdateFunc(false, GetProgressMsg(progress)));
-
-    public async Task CheckUpdateGuiN(bool preRelease, CancellationToken cancellationToken = default)
+    public async Task CheckUpdateGuiN(bool preRelease, bool blProxy = true, CancellationToken cancellationToken = default)
     {
         var url = string.Empty;
         var fileName = string.Empty;
 
-        downloadService.UpdateCompleted += (sender2, args) =>
+        DownloadService downloadHandle = new();
+        downloadHandle.UpdateCompleted += (sender2, args) =>
         {
             if (args.Success)
             {
@@ -25,19 +24,13 @@ public partial class UpdateService(DownloadService downloadService, Config confi
                 _ = UpdateFunc(false, args.Msg);
             }
         };
-        downloadService.Error += (sender2, args) =>
+        downloadHandle.Error += (sender2, args) =>
         {
-            var ex = args.GetException();
-            var message = ex.Message;
-            if (ex.InnerException != null)
-            {
-                message += " | " + ex.InnerException.Message;
-            }
-            _ = UpdateFunc(false, message);
+            _ = UpdateFunc(false, args.GetException().Message);
         };
 
         await UpdateFunc(false, string.Format(ResUI.MsgStartUpdating, ECoreType.v2rayN));
-        var result = await CheckUpdateAsync(ECoreType.v2rayN, preRelease, cancellationToken);
+        var result = await CheckUpdateAsync(downloadHandle, ECoreType.v2rayN, preRelease, blProxy);
         if (result.Success)
         {
             await UpdateFunc(false, string.Format(ResUI.MsgParsingSuccessfully, ECoreType.v2rayN));
@@ -45,7 +38,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
 
             url = result.Url!;
             fileName = Utils.GetTempPath(Utils.GetGuid());
-            await downloadService.DownloadFileAsync(new() { FileUrl = url, FilePath = fileName }, cancellationToken);
+            await downloadHandle.DownloadFileAsync(new() { FileUrl = url, FilePath = fileName }, blProxy, cancellationToken);
         }
         else
         {
@@ -53,12 +46,13 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         }
     }
 
-    public async Task CheckUpdateCore(ECoreType type, bool preRelease, CancellationToken cancellationToken = default)
+    public async Task CheckUpdateCore(ECoreType type, bool preRelease, bool blProxy = true, CancellationToken cancellationToken = default)
     {
         var url = string.Empty;
         var fileName = string.Empty;
 
-        downloadService.UpdateCompleted += (sender2, args) =>
+        DownloadService downloadHandle = new();
+        downloadHandle.UpdateCompleted += (sender2, args) =>
         {
             if (args.Success)
             {
@@ -79,19 +73,13 @@ public partial class UpdateService(DownloadService downloadService, Config confi
                 _ = UpdateFunc(false, args.Msg);
             }
         };
-        downloadService.Error += (sender2, args) =>
+        downloadHandle.Error += (sender2, args) =>
         {
-            var ex = args.GetException();
-            var message = ex.Message;
-            if (ex.InnerException != null)
-            {
-                message += " | " + ex.InnerException.Message;
-            }
-            _ = UpdateFunc(false, message);
+            _ = UpdateFunc(false, args.GetException().Message);
         };
 
         await UpdateFunc(false, string.Format(ResUI.MsgStartUpdating, type));
-        var result = await CheckUpdateAsync(type, preRelease, cancellationToken);
+        var result = await CheckUpdateAsync(downloadHandle, type, preRelease, blProxy);
         if (result.Success)
         {
             await UpdateFunc(false, string.Format(ResUI.MsgParsingSuccessfully, type));
@@ -100,7 +88,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
             url = result.Url!;
             var ext = url.Contains(".tar.gz") ? ".tar.gz" : Path.GetExtension(url);
             fileName = Utils.GetTempPath(Utils.GetGuid() + ext);
-            await downloadService.DownloadFileAsync(new() { FileUrl = url, FilePath = fileName }, cancellationToken);
+            await downloadHandle.DownloadFileAsync(new() { FileUrl = url, FilePath = fileName }, blProxy, cancellationToken);
         }
         else
         {
@@ -111,18 +99,19 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         }
     }
 
-    public async Task<UpdateResult> CheckHasUpdateOnly(ECoreType type, bool preRelease, CancellationToken cancellationToken = default)
+    public async Task<UpdateResult> CheckHasUpdateOnly(ECoreType type, bool preRelease, bool blProxy = true, CancellationToken cancellationToken = default)
     {
         if (!CoreInfoManager.Instance.IsCheckUpdateSupported(type))
         {
             return new UpdateResult(false, ResUI.MsgNotSupport);
         }
 
+        var downloadHandle = new DownloadService();
         var checkPreRelease = CoreInfoManager.Instance.GetCheckPreRelease(type, preRelease);
-        return await CheckUpdateAsync(type, checkPreRelease, cancellationToken);
+        return await CheckUpdateAsync(downloadHandle, type, checkPreRelease, blProxy, cancellationToken);
     }
 
-    public async Task<List<string>> CheckHasUpdateOnlyAll(CancellationToken cancellationToken = default)
+    public async Task<List<string>> CheckHasUpdateOnlyAll(bool preRelease, bool blProxy = true, CancellationToken cancellationToken = default)
     {
         var msgs = new List<string>();
         foreach (var type in CoreInfoManager.Instance.GetCheckUpdateCoreTypes())
@@ -132,8 +121,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
                 continue;
             }
 
-            var preRelease = _config.CheckUpdateItem.CheckPreReleaseCoreTypes?.Contains(type.ToString()) ?? false;
-            var result = await CheckHasUpdateOnly(type, preRelease, cancellationToken);
+            var result = await CheckHasUpdateOnly(type, preRelease, blProxy, cancellationToken);
             if (result.Success && result.Version != null)
             {
                 var msg = string.Format(ResUI.MsgCheckUpdateHasNewVersion, type, result.Version);
@@ -148,7 +136,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         return msgs;
     }
 
-    public async Task UpdateGeoFileAll(CancellationToken cancellationToken = default)
+    public async Task UpdateGeoFileAll(bool blProxy = true, CancellationToken cancellationToken = default)
     {
         var requests = new List<FileDownloadRequest>();
         requests.AddRange(GetGeoFilesRequest());
@@ -156,17 +144,17 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         requests.AddRange(await GetSrsFileAllRequest());
         // NOTE: srs files are more small, so we reverse the order to ensure a good download experience for the user.
         requests.Reverse();
-        await DownloadGeoFiles(requests, cancellationToken);
+        await DownloadGeoFiles(requests, blProxy, cancellationToken);
         await UpdateFunc(true, string.Format(ResUI.MsgDownloadGeoFileSuccessfully, "geo"));
     }
 
     #region CheckUpdate private
 
-    private async Task<UpdateResult> CheckUpdateAsync(ECoreType type, bool preRelease, CancellationToken cancellationToken = default)
+    private async Task<UpdateResult> CheckUpdateAsync(DownloadService downloadHandle, ECoreType type, bool preRelease, bool blProxy, CancellationToken cancellationToken = default)
     {
         try
         {
-            var result = await GetRemoteVersion(type, preRelease, cancellationToken);
+            var result = await GetRemoteVersion(downloadHandle, type, preRelease, blProxy, cancellationToken);
             if (!result.Success || result.Version is null)
             {
                 return result;
@@ -181,39 +169,54 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         }
     }
 
-    private async Task<UpdateResult> GetRemoteVersion(ECoreType type, bool preRelease, CancellationToken cancellationToken = default)
+    private async Task<UpdateResult> GetRemoteVersion(DownloadService downloadHandle, ECoreType type, bool preRelease, bool blProxy, CancellationToken cancellationToken = default)
     {
         var coreInfo = CoreInfoManager.Instance.GetCoreInfo(type);
-        if (coreInfo == null)
+        var tagName = string.Empty;
+        if (preRelease || coreInfo?.LockedMaxVersion != null)
         {
-            return new UpdateResult(false, "");
-        }
+            var url = coreInfo?.ReleaseApiUrl;
+            var result = await downloadHandle.TryDownloadString(url, blProxy, Global.AppName, cancellationToken);
+            if (result.IsNullOrEmpty())
+            {
+                return new UpdateResult(false, "");
+            }
 
-        var tagName = await ReleaseSource.GetLatestTag(coreInfo, preRelease, cancellationToken);
-        if (string.IsNullOrEmpty(tagName))
-        {
-            return new UpdateResult(false, "");
-        }
-        return new UpdateResult(true, SemanticVersion.ParseOrZero(tagName));
-    }
+            var gitHubReleases = JsonUtils.Deserialize<List<GitHubRelease>>(result);
+            var gitHubRelease = preRelease ? gitHubReleases?.First() : gitHubReleases?.First(r => r.Prerelease == false);
+            tagName = gitHubRelease?.TagName;
+            //var body = gitHubRelease?.Body;
 
-    private static string GetProgressMsg(GitHubReleaseProgress progress)
-    {
-        switch (progress.Stage)
-        {
-            case EGitHubReleaseStage.LatestRedirect:
-                return string.Format(ResUI.MsgCheckUpdateViaLatest, progress.CoreType);
-            case EGitHubReleaseStage.ReleasesApi:
-                return string.Format(ResUI.MsgCheckUpdateViaApi, progress.CoreType);
-            case EGitHubReleaseStage.ReleasesApiFailed:
-                return string.Format(ResUI.MsgCheckUpdateViaApiFailed, progress.CoreType);
-            case EGitHubReleaseStage.GitRefs:
-                return string.Format(ResUI.MsgCheckUpdateViaGitRefs, progress.CoreType);
-            case EGitHubReleaseStage.GitRefsFailed:
-                return string.Format(ResUI.MsgCheckUpdateViaGitRefsFailed, progress.CoreType);
-            default:
-                return string.Empty;
+            if (coreInfo?.LockedMaxVersion != null)
+            {
+                var lockedMaxVersion = coreInfo.LockedMaxVersion;
+                var remoteVersion = new SemanticVersion(tagName);
+                if (remoteVersion > lockedMaxVersion)
+                {
+                    var fallbackRelease = gitHubReleases?
+                        .Where(r => preRelease || !r.Prerelease)
+                        .Select(r => new { Release = r, IsValid = SemanticVersion.TryParse(r.TagName, out var v), Version = v })
+                        .Where(x => x.IsValid && x.Version <= coreInfo.LockedMaxVersion)
+                        .MaxBy(x => x.Version)?
+                        .Release;
+
+                    gitHubRelease = fallbackRelease;
+                    tagName = gitHubRelease?.TagName;
+                }
+            }
         }
+        else
+        {
+            var url = Path.Combine(coreInfo.Url, "latest");
+            var lastUrl = await downloadHandle.UrlRedirectAsync(url, blProxy, cancellationToken);
+            if (lastUrl == null)
+            {
+                return new UpdateResult(false, "");
+            }
+
+            tagName = lastUrl?.Split("/tag/").LastOrDefault();
+        }
+        return new UpdateResult(true, new SemanticVersion(tagName));
     }
 
     [GeneratedRegex(@"v?(?<version>\d+\.\d+\.\d+(?:-[0-9a-zA-Z.-]+)?(?:\+[0-9a-zA-Z.-]+)?)", RegexOptions.IgnoreCase)]
@@ -239,19 +242,19 @@ public partial class UpdateService(DownloadService downloadService, Config confi
             {
                 var msg = string.Format(ResUI.NotFoundCore, @"", "", "");
                 //ShowMsg(true, msg);
-                return SemanticVersion.Zero;
+                return new SemanticVersion("");
             }
 
             var result = await Utils.GetCliWrapOutput(filePath, coreInfo.VersionArg, cancellationToken);
             var echo = result ?? "";
             var version = SemVerRegex().Match(echo).Groups["version"].Value;
-            return SemanticVersion.ParseOrZero(version);
+            return new SemanticVersion(version);
         }
         catch (Exception ex)
         {
             Logging.SaveLog(_tag, ex);
             await UpdateFunc(false, ex.Message);
-            return SemanticVersion.Zero;
+            return new SemanticVersion("");
         }
     }
 
@@ -287,7 +290,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
                     }
                 case ECoreType.v2rayN:
                     {
-                        curVersion = SemanticVersion.ParseOrZero(Utils.GetVersionInfo());
+                        curVersion = new SemanticVersion(Utils.GetVersionInfo());
                         message = string.Format(ResUI.IsLatestN, type, curVersion.ToStandardVersionString("v"));
                         url = string.Format(coreUrl, version);
                         break;
@@ -331,12 +334,8 @@ public partial class UpdateService(DownloadService downloadService, Config confi
             //Check for avalonia desktop windows version
             if (File.Exists(Path.Combine(Utils.GetBaseDirectory(), "libHarfBuzzSharp.dll")))
             {
-                url = url?.Replace(".zip", "-desktop.zip");
+                return url?.Replace(".zip", "-desktop.zip");
             }
-
-#if V2RAYN_IS_AOT
-            url = url?.Replace(".zip", "-aot.zip");
-#endif
 
             return url;
         }
@@ -369,9 +368,9 @@ public partial class UpdateService(DownloadService downloadService, Config confi
 
     private List<FileDownloadRequest> GetGeoFilesRequest()
     {
-        var geoUrl = string.IsNullOrEmpty(_config?.RoutingBasicItem.GeoSourceUrl)
+        var geoUrl = string.IsNullOrEmpty(_config?.ConstItem.GeoSourceUrl)
             ? Global.GeoUrl
-            : _config.RoutingBasicItem.GeoSourceUrl;
+            : _config.ConstItem.GeoSourceUrl;
 
         List<string> files = ["geosite", "geoip"];
         return
@@ -392,7 +391,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
     private List<FileDownloadRequest> GetOtherFilesRequest()
     {
         //If it is not in China area, no update is required
-        if (_config.RoutingBasicItem.GeoSourceUrl.IsNotEmpty())
+        if (_config.ConstItem.GeoSourceUrl.IsNotEmpty())
         {
             return [];
         }
@@ -419,7 +418,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         var geoSiteFiles = new List<string>();
 
         // Collect from routing rules
-        var routingItems = await ConfigDbQuery.RoutingItems();
+        var routingItems = await AppManager.Instance.RoutingItems();
         foreach (var routing in routingItems)
         {
             var rules = JsonUtils.Deserialize<List<RulesItem>>(routing.RuleSet);
@@ -431,7 +430,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         }
 
         // Collect from DNS configuration
-        var dnsItem = await ConfigDbQuery.GetDNSItem(ECoreType.sing_box);
+        var dnsItem = await AppManager.Instance.GetDNSItem(ECoreType.sing_box);
         if (dnsItem != null)
         {
             ExtractDnsRuleSets(dnsItem.NormalDNS, geoipFiles, geoSiteFiles);
@@ -515,9 +514,9 @@ public partial class UpdateService(DownloadService downloadService, Config confi
 
     private FileDownloadRequest GetSrsFileRequest(string type, string srsName)
     {
-        var srsUrl = string.IsNullOrEmpty(_config.RoutingBasicItem.SrsSourceUrl)
+        var srsUrl = string.IsNullOrEmpty(_config.ConstItem.SrsSourceUrl)
                         ? Global.SingboxRulesetUrl
-                        : _config.RoutingBasicItem.SrsSourceUrl;
+                        : _config.ConstItem.SrsSourceUrl;
 
         var fileName = $"{type}-{srsName}.srs";
         var targetPath = Path.Combine(Utils.GetBinPath("srss"), fileName);
@@ -531,7 +530,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         };
     }
 
-    private async Task DownloadGeoFiles(List<FileDownloadRequest> requests, CancellationToken cancellationToken = default)
+    private async Task DownloadGeoFiles(List<FileDownloadRequest> requests, bool blProxy, CancellationToken cancellationToken = default)
     {
         var tmpFilePathDict = new Dictionary<string, string>();
         var tmpFileRequests = new List<FileDownloadRequest>();
@@ -545,7 +544,8 @@ public partial class UpdateService(DownloadService downloadService, Config confi
             });
         }
 
-        downloadService.UpdateCompleted += (sender2, args) =>
+        DownloadService downloadHandle = new();
+        downloadHandle.UpdateCompleted += (sender2, args) =>
         {
             if (args.Success)
             {
@@ -580,18 +580,12 @@ public partial class UpdateService(DownloadService downloadService, Config confi
                 _ = UpdateFunc(false, args.Msg);
             }
         };
-        downloadService.Error += (sender2, args) =>
+        downloadHandle.Error += (sender2, args) =>
         {
-            var ex = args.GetException();
-            var message = ex.Message;
-            if (ex.InnerException != null)
-            {
-                message += " | " + ex.InnerException.Message;
-            }
-            _ = UpdateFunc(false, message);
+            _ = UpdateFunc(false, args.GetException().Message);
         };
 
-        await downloadService.DownloadSmallFilesAsync(tmpFileRequests, cancellationToken);
+        await downloadHandle.DownloadSmallFilesAsync(tmpFileRequests, blProxy, cancellationToken);
     }
 
     #endregion Geo private

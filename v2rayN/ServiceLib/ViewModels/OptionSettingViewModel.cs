@@ -51,29 +51,23 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
     [Reactive] public partial bool EnableDragDropSort { get; set; }
     [Reactive] public partial bool DoubleClick2Activate { get; set; }
     [Reactive] public partial int AutoUpdateInterval { get; set; }
+    [Reactive] public partial int TrayMenuServersLimit { get; set; }
     [Reactive] public partial string CurrentFontFamily { get; set; }
+    [Reactive] public partial int SpeedTestTimeout { get; set; }
+    [Reactive] public partial string SpeedTestUrl { get; set; }
+    [Reactive] public partial string SpeedPingTestUrl { get; set; }
+    [Reactive] public partial string UdpTestTarget { get; set; }
+    [Reactive] public partial int MixedConcurrencyCount { get; set; }
     [Reactive] public partial bool EnableHWA { get; set; }
     [Reactive] public partial string SubConvertUrl { get; set; }
     [Reactive] public partial int MainGirdOrientation { get; set; }
     [Reactive] public partial string GeoFileSourceUrl { get; set; }
     [Reactive] public partial string SrsFileSourceUrl { get; set; }
     [Reactive] public partial string RoutingRulesSourceUrl { get; set; }
+    [Reactive] public partial string IPAPIUrl { get; set; }
     [Reactive] public partial string RootCertProvider { get; set; }
-    [Reactive] public partial int AutoConnectIntervalMinutes { get; set; }
-    [Reactive] public partial int AutoConnectTestBatchSize { get; set; }
 
     #endregion UI
-
-    #region SpeedTest
-
-    [Reactive] public partial int SpeedTestTimeout { get; set; }
-    [Reactive] public partial string SpeedTestUrl { get; set; }
-    [Reactive] public partial string SpeedPingTestUrl { get; set; }
-    [Reactive] public partial string UdpTestTarget { get; set; }
-    [Reactive] public partial int MixedConcurrencyCount { get; set; }
-    [Reactive] public partial string IPAPIUrl { get; set; }
-
-    #endregion SpeedTest
 
     #region UI visibility
 
@@ -103,7 +97,6 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
     [Reactive] public partial bool TunEnableIPv6Address { get; set; }
     [Reactive] public partial string TunIcmpRouting { get; set; }
     [Reactive] public partial bool TunEnableLegacyProtect { get; set; }
-    [Reactive] public partial string TunDnsMode { get; set; }
     [Reactive] public partial string TunRouteExcludeAddress { get; set; }
     [Reactive] public partial string TunIPv4Address { get; set; }
     [Reactive] public partial string TunIPv6Address { get; set; }
@@ -120,23 +113,14 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
     [Reactive] public partial string CoreType6 { get; set; }
     [Reactive] public partial string CoreType7 { get; set; }
     [Reactive] public partial string CoreType9 { get; set; }
-    [Reactive] public partial string CoreType14 { get; set; }
 
     #endregion CoreType
 
-    #region GozarTahrim Extras
-
-    [Reactive] public partial bool AnnouncementEnabled { get; set; }
-    [Reactive] public partial string AnnouncementBaseUrl { get; set; }
-
-    #endregion GozarTahrim Extras
-
     public ReactiveCommand<RxVoid, RxVoid> SaveCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> TestAnnouncementCmd { get; }
 
     public OptionSettingViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
         BlIsWindows = Utils.IsWindows();
         BlIsLinux = Utils.IsLinux();
         BlIsIsMacOS = Utils.IsMacOS();
@@ -145,10 +129,6 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
         SaveCmd = ReactiveCommand.CreateFromTask(async () =>
         {
             await SaveSettingAsync();
-        });
-        TestAnnouncementCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await TestAnnouncementAsync();
         });
 
         _ = Init();
@@ -203,31 +183,24 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
         MacOSShowInDock = _config.UiItem.MacOSShowInDock;
         EnableDragDropSort = _config.UiItem.EnableDragDropSort;
         DoubleClick2Activate = _config.UiItem.DoubleClick2Activate;
-        AutoUpdateInterval = _config.RoutingBasicItem.AutoUpdateInterval;
+        AutoUpdateInterval = _config.GuiItem.AutoUpdateInterval;
+        TrayMenuServersLimit = _config.GuiItem.TrayMenuServersLimit;
         CurrentFontFamily = _config.UiItem.CurrentFontFamily;
-        EnableHWA = _config.GuiItem.EnableHWA;
-        SubConvertUrl = _config.GuiItem.SubConvertUrl;
-        MainGirdOrientation = (int)_config.UiItem.MainGirdOrientation;
-        GeoFileSourceUrl = _config.RoutingBasicItem.GeoSourceUrl;
-        SrsFileSourceUrl = _config.RoutingBasicItem.SrsSourceUrl;
-        RoutingRulesSourceUrl = _config.RoutingBasicItem.RouteRulesTemplateSourceUrl;
-        RootCertProvider = _config.GuiItem.RootCertProvider;
-
-        #endregion UI
-
-        #region SpeedTest
-
         SpeedTestTimeout = _config.SpeedTestItem.SpeedTestTimeout;
         SpeedTestUrl = _config.SpeedTestItem.SpeedTestUrl;
-        var autoConnectItem = _config.AutoConnectItem ??= new();
-        AutoConnectIntervalMinutes = autoConnectItem.IntervalMinutes;
-        AutoConnectTestBatchSize = autoConnectItem.TestBatchSize;
         MixedConcurrencyCount = _config.SpeedTestItem.MixedConcurrencyCount;
         SpeedPingTestUrl = _config.SpeedTestItem.SpeedPingTestUrl;
         UdpTestTarget = _config.SpeedTestItem.UdpTestTarget;
+        EnableHWA = _config.GuiItem.EnableHWA;
+        SubConvertUrl = _config.ConstItem.SubConvertUrl;
+        MainGirdOrientation = (int)_config.UiItem.MainGirdOrientation;
+        GeoFileSourceUrl = _config.ConstItem.GeoSourceUrl;
+        SrsFileSourceUrl = _config.ConstItem.SrsSourceUrl;
+        RoutingRulesSourceUrl = _config.ConstItem.RouteRulesTemplateSourceUrl;
         IPAPIUrl = _config.SpeedTestItem.IPAPIUrl;
+        RootCertProvider = _config.GuiItem.RootCertProvider;
 
-        #endregion SpeedTest
+        #endregion UI
 
         #region System proxy
 
@@ -248,20 +221,11 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
         TunEnableIPv6Address = _config.TunModeItem.EnableIPv6Address;
         TunIcmpRouting = _config.TunModeItem.IcmpRouting;
         TunEnableLegacyProtect = _config.TunModeItem.EnableLegacyProtect;
-        TunDnsMode = _config.TunModeItem.DnsMode.NullIfEmpty() ?? Global.TunDnsModeDefault;
         TunRouteExcludeAddress = Utils.List2String(_config.TunModeItem.RouteExcludeAddress, true);
         TunIPv4Address = _config.TunModeItem.IPv4Address;
         TunIPv6Address = _config.TunModeItem.IPv6Address;
 
         #endregion Tun mode
-
-        #region GozarTahrim Extras
-
-        var announcementItem = _config.AnnouncementItem ??= new();
-        AnnouncementEnabled = announcementItem.Enabled;
-        AnnouncementBaseUrl = announcementItem.BaseUrl;
-
-        #endregion GozarTahrim Extras
 
         await InitCoreType();
     }
@@ -318,10 +282,6 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
 
                 case 9:
                     CoreType9 = type;
-                    break;
-
-                case 14:
-                    CoreType14 = type;
                     break;
             }
         });
@@ -396,28 +356,24 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
         _config.UiItem.AutoHideStartup = AutoHideStartup;
         _config.UiItem.Hide2TrayWhenClose = Hide2TrayWhenClose;
         _config.UiItem.MacOSShowInDock = MacOSShowInDock;
-        _config.RoutingBasicItem.AutoUpdateInterval = AutoUpdateInterval;
+        _config.GuiItem.AutoUpdateInterval = AutoUpdateInterval;
         _config.UiItem.EnableDragDropSort = EnableDragDropSort;
         _config.UiItem.DoubleClick2Activate = DoubleClick2Activate;
+        _config.GuiItem.TrayMenuServersLimit = TrayMenuServersLimit;
         _config.UiItem.CurrentFontFamily = CurrentFontFamily;
-        _config.GuiItem.EnableHWA = EnableHWA;
-        _config.GuiItem.SubConvertUrl = SubConvertUrl;
-        _config.UiItem.MainGirdOrientation = (EGirdOrientation)MainGirdOrientation;
-        _config.RoutingBasicItem.GeoSourceUrl = GeoFileSourceUrl;
-        _config.RoutingBasicItem.SrsSourceUrl = SrsFileSourceUrl;
-        _config.RoutingBasicItem.RouteRulesTemplateSourceUrl = RoutingRulesSourceUrl;
-        _config.GuiItem.RootCertProvider = RootCertProvider;
-
-        // SpeedTest
         _config.SpeedTestItem.SpeedTestTimeout = SpeedTestTimeout;
-        var autoConnectItem = _config.AutoConnectItem ??= new();
-        autoConnectItem.IntervalMinutes = Math.Max(AutoConnectIntervalMinutes, 1);
-        autoConnectItem.TestBatchSize = Math.Max(AutoConnectTestBatchSize, 1);
         _config.SpeedTestItem.MixedConcurrencyCount = MixedConcurrencyCount;
         _config.SpeedTestItem.SpeedTestUrl = SpeedTestUrl;
         _config.SpeedTestItem.SpeedPingTestUrl = SpeedPingTestUrl;
         _config.SpeedTestItem.UdpTestTarget = UdpTestTarget;
+        _config.GuiItem.EnableHWA = EnableHWA;
+        _config.ConstItem.SubConvertUrl = SubConvertUrl;
+        _config.UiItem.MainGirdOrientation = (EGirdOrientation)MainGirdOrientation;
+        _config.ConstItem.GeoSourceUrl = GeoFileSourceUrl;
+        _config.ConstItem.SrsSourceUrl = SrsFileSourceUrl;
+        _config.ConstItem.RouteRulesTemplateSourceUrl = RoutingRulesSourceUrl;
         _config.SpeedTestItem.IPAPIUrl = IPAPIUrl;
+        _config.GuiItem.RootCertProvider = RootCertProvider;
 
         //systemProxy
         _config.SystemProxyItem.SystemProxyExceptions = SystemProxyExceptions;
@@ -434,20 +390,14 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
         _config.TunModeItem.EnableIPv6Address = TunEnableIPv6Address;
         _config.TunModeItem.IcmpRouting = TunIcmpRouting;
         _config.TunModeItem.EnableLegacyProtect = TunEnableLegacyProtect;
-        _config.TunModeItem.DnsMode = TunDnsMode == Global.TunDnsModeDefault ? null : TunDnsMode;
         _config.TunModeItem.RouteExcludeAddress = Utils.String2List(TunRouteExcludeAddress);
         _config.TunModeItem.IPv4Address = TunIPv4Address;
         _config.TunModeItem.IPv6Address = TunIPv6Address;
 
-        //GozarTahrim extras
-        var announcementItem = _config.AnnouncementItem ??= new();
-        announcementItem.Enabled = AnnouncementEnabled;
-        announcementItem.BaseUrl = AnnouncementBaseUrl.TrimEx();
-
         //coreType
         await SaveCoreType();
 
-        if (await ConfigTextHandler.SaveConfig() == 0)
+        if (await ConfigHandler.SaveConfig(_config) == 0)
         {
             await AutoStartupHandler.UpdateTask(_config);
             AppManager.Instance.Reset();
@@ -501,26 +451,11 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
                     type = CoreType9;
                     break;
 
-                case 14:
-                    type = CoreType14;
-                    break;
-
                 default:
                     continue;
             }
             item.CoreType = Enum.Parse<ECoreType>(type);
         }
         await Task.CompletedTask;
-    }
-
-    private async Task TestAnnouncementAsync()
-    {
-        var announcementItem = _config.AnnouncementItem ??= new();
-        announcementItem.Enabled = AnnouncementEnabled;
-        announcementItem.BaseUrl = AnnouncementBaseUrl.TrimEx();
-        await ConfigTextHandler.SaveConfig();
-
-        var result = await AnnouncementManager.Instance.TestNowAsync(_config);
-        NoticeManager.Instance.Enqueue(result);
     }
 }

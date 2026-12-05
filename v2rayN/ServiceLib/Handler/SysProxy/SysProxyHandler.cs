@@ -3,7 +3,6 @@ namespace ServiceLib.Handler.SysProxy;
 public static class SysProxyHandler
 {
     private static readonly string _tag = "SysProxyHandler";
-    private static readonly Lazy<PacManager> _pacManager = new(() => new PacManager());
 
     public static async Task<bool> UpdateSysProxy(Config config, bool forceDisable)
     {
@@ -24,6 +23,7 @@ public static class SysProxyHandler
             switch (type)
             {
                 case ESysProxyType.ForcedChange when Utils.IsWindows():
+                    Gozar.ProxySnapshot.RememberBeforeChange(port);
                     var (strProxy, strExceptions) = GetWindowsProxyString(config, port);
                     ProxySettingWindows.SetProxy(strProxy, strExceptions, 2);
                     break;
@@ -39,7 +39,11 @@ public static class SysProxyHandler
                     break;
 
                 case ESysProxyType.ForcedClear when Utils.IsWindows():
-                    ProxySettingWindows.UnsetProxy();
+                    // gozar (option A): put back the user's own proxy instead of wiping it.
+                    if (!Gozar.ProxySnapshot.RestoreRemembered())
+                    {
+                        ProxySettingWindows.UnsetProxy();
+                    }
                     break;
 
                 case ESysProxyType.ForcedClear when Utils.IsLinux():
@@ -51,13 +55,14 @@ public static class SysProxyHandler
                     break;
 
                 case ESysProxyType.Pac when Utils.IsWindows():
+                    Gozar.ProxySnapshot.RememberBeforeChange(port);
                     await SetWindowsProxyPac(port);
                     break;
             }
 
             if (type != ESysProxyType.Pac && Utils.IsWindows())
             {
-                _pacManager.Value.Stop();
+                PacManager.Instance.Stop();
             }
         }
         catch (Exception ex)
@@ -111,7 +116,7 @@ public static class SysProxyHandler
     private static async Task SetWindowsProxyPac(int port)
     {
         var portPac = AppManager.Instance.GetLocalPort(EInboundProtocol.pac);
-        await _pacManager.Value.StartAsync(port, portPac);
+        await PacManager.Instance.StartAsync(port, portPac);
         var strProxy = $"{Global.HttpProtocol}{Global.Loopback}:{portPac}/pac?t={DateTime.Now.Ticks}";
         ProxySettingWindows.SetProxy(strProxy, "", 4);
     }

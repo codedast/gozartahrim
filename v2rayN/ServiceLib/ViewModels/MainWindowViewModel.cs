@@ -32,7 +32,6 @@ public partial class MainWindowViewModel : MyReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> AddWireguardServerCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> AddAnytlsServerCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> AddNaiveServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddMasqueServerCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> AddCustomServerCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> AddCustomOutboundServerCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> AddPolicyGroupServerCmd { get; }
@@ -51,7 +50,6 @@ public partial class MainWindowViewModel : MyReactiveObject
 
     //Setting
     public ReactiveCommand<RxVoid, RxVoid> OptionSettingCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MessagesCmd { get; }
 
     public ReactiveCommand<RxVoid, RxVoid> RoutingSettingCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> DNSSettingCmd { get; }
@@ -91,7 +89,7 @@ public partial class MainWindowViewModel : MyReactiveObject
 
     public MainWindowViewModel()
     {
-        _config = ConfigTextHandler.Config;
+        _config = AppManager.Instance.Config;
         BlIsWindows = Utils.IsWindows();
         MainGirdOrientation = _config.UiItem.MainGirdOrientation;
 
@@ -141,10 +139,6 @@ public partial class MainWindowViewModel : MyReactiveObject
         AddNaiveServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
             await AddServerAsync(EConfigType.Naive);
-        });
-        AddMasqueServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerAsync(EConfigType.MASQUE);
         });
         AddCustomServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
@@ -202,10 +196,6 @@ public partial class MainWindowViewModel : MyReactiveObject
         OptionSettingCmd = ReactiveCommand.CreateFromTask(async () =>
         {
             await OptionSettingAsync();
-        });
-        MessagesCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MessagesAsync();
         });
         RoutingSettingCmd = ReactiveCommand.CreateFromTask(async () =>
         {
@@ -286,7 +276,6 @@ public partial class MainWindowViewModel : MyReactiveObject
             ProfilesViewModel.ReloadRequested.AsObservable(),
             StatusBarViewModel.ReloadRequested.AsObservable(),
             CheckUpdateViewModel.ReloadRequested.AsObservable(),
-            AppEvents.CoreReloadRequested.AsObservable(),
         };
 
         foreach (var reloadRequested in vmReloadRequestedList)
@@ -314,6 +303,11 @@ public partial class MainWindowViewModel : MyReactiveObject
                 await ShowHideWindowInteraction.HandleSafe(blShow);
             });
 
+        StatusBarViewModel.SetDefaultServerRequested
+            .AsObservable()
+            .ObserveOn(RxSchedulers.MainThreadScheduler)
+            .SubscribeAsync(async indexId => await ProfilesViewModel.SetDefaultServer(indexId));
+
         StatusBarViewModel.SubscriptionsUpdateRequested
             .AsObservable()
             .ObserveOn(RxSchedulers.MainThreadScheduler)
@@ -332,20 +326,12 @@ public partial class MainWindowViewModel : MyReactiveObject
         }
 
         //await ConfigHandler.InitBuiltinRouting(_config);
-        await ConfigDbHandler.InitBuiltinDNS();
-        await ConfigDbHandler.InitBuiltinFullConfigTemplate();
+        await ConfigHandler.InitBuiltinDNS(_config);
+        await ConfigHandler.InitBuiltinFullConfigTemplate(_config);
         await ProfileExManager.Instance.Init();
         await CoreManager.Instance.Init(_config, UpdateHandler);
         await CertPemManager.Instance.Init(_config);
         TaskManager.Instance.RegUpdateTask(_config, UpdateTaskHandler);
-
-        // Also check once shortly after startup instead of only on TaskManager's first 5-minute
-        // tick, so a fresh channel post shows up quickly rather than requiring a long first wait.
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(TimeSpan.FromSeconds(15));
-            await TelegramChannelNotifyManager.Instance.CheckForNewPostAsync(_config);
-        });
 
         if (_config.GuiItem.EnableStatistics || _config.GuiItem.DisplayRealTimeSpeed)
         {
@@ -375,11 +361,22 @@ public partial class MainWindowViewModel : MyReactiveObject
         NoticeManager.Instance.SendMessageEx(msg);
         if (success)
         {
+            var indexIdOld = _config.IndexId;
             await RefreshServersDispatcherAsync();
 
-            if (_config.IndexId != _config.PreIndexId)
+            // If indexId changed or subIndexId is empty, directly reload.
+            if (indexIdOld != _config.IndexId || _config.SubIndexId.IsNullOrEmpty())
             {
                 await Reload();
+            }
+            else
+            {
+                // The activity config belongs to the current group.
+                var profile = await AppManager.Instance.GetProfileItem(_config.IndexId);
+                if (profile != null && profile.Subid == _config.SubIndexId)
+                {
+                    await Reload();
+                }
             }
 
             if (_config.UiItem.EnableAutoAdjustMainLvColWidth)
@@ -497,7 +494,7 @@ public partial class MainWindowViewModel : MyReactiveObject
             }
             stringData = result;
         }
-        var ret = await ConfigDbHandler.AddBatchServers(stringData, _config.SubIndexId, false);
+        var ret = await ConfigHandler.AddBatchServers(_config, stringData, _config.SubIndexId, false);
         if (ret > 0)
         {
             await RefreshSubscriptions();
@@ -525,7 +522,7 @@ public partial class MainWindowViewModel : MyReactiveObject
     public async Task AddServerViaImageAsync()
     {
         var imageFileName = await BrowseImageFileInteraction.HandleSafe(RxVoid.Default);
-        await ScanImageResult(imageFileName);
+        await AddScanResultAsync(imageFileName);
     }
 
     public async Task ScanImageResult(string fileName)
@@ -547,7 +544,7 @@ public partial class MainWindowViewModel : MyReactiveObject
         }
         else
         {
-            var ret = await ConfigDbHandler.AddBatchServers(result, _config.SubIndexId, false);
+            var ret = await ConfigHandler.AddBatchServers(_config, result, _config.SubIndexId, false);
             if (ret > 0)
             {
                 await RefreshSubscriptions();
@@ -576,11 +573,7 @@ public partial class MainWindowViewModel : MyReactiveObject
 
     public async Task UpdateSubscriptionProcess(string subId, bool blProxy)
     {
-        await Task.Run(async () =>
-        {
-            var handler = new SubscriptionHandler(_config, blProxy, UpdateTaskHandler);
-            await handler.UpdateProcess(subId);
-        });
+        await Task.Run(async () => await SubscriptionHandler.UpdateProcess(_config, subId, blProxy, UpdateTaskHandler));
     }
 
     #endregion Subscription
@@ -602,19 +595,13 @@ public partial class MainWindowViewModel : MyReactiveObject
         }
     }
 
-    private async Task MessagesAsync()
-    {
-        var messagesViewModel = new MessagesViewModel();
-        await AppManager.Instance.WindowDialog.ShowDialogAsync(messagesViewModel);
-    }
-
     private async Task RoutingSettingAsync()
     {
         var routingSettingViewModel = new RoutingSettingViewModel();
         var ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(routingSettingViewModel);
         if (ret == true)
         {
-            await ConfigDbHandler.InitBuiltinRouting();
+            await ConfigHandler.InitBuiltinRouting(_config);
             RxSchedulers.MainThreadScheduler.Schedule(async () =>
             {
                 await StatusBarViewModel.RefreshRoutingsMenu();
@@ -700,7 +687,7 @@ public partial class MainWindowViewModel : MyReactiveObject
                     TabMainSelectedIndex = 0;
                 }
             });
-            var profileItem = await ConfigTextHandler.GetDefaultServer();
+            var profileItem = await ConfigHandler.GetDefaultServer(_config);
             if (profileItem == null)
             {
                 NoticeManager.Instance.Enqueue(ResUI.CheckServerSettings);
@@ -750,11 +737,6 @@ public partial class MainWindowViewModel : MyReactiveObject
             }
 
             ReloadResult(showClashUI);
-
-            // The Telegram check needs an active proxy connection to reach a filtered domain from
-            // Iran; the fixed 5-minute timer can land while the user isn't connected yet and then
-            // miss the window, so also re-check right after every successful (re)connect.
-            _ = TelegramChannelNotifyManager.Instance.CheckForNewPostAsync(_config);
         }
         finally
         {
@@ -797,16 +779,15 @@ public partial class MainWindowViewModel : MyReactiveObject
 
     public async Task ApplyRegionalPreset(EPresetType type)
     {
-        await ConfigDbHandler.ApplyRegionalPreset(type);
-        await ConfigDbHandler.InitRouting();
+        await ConfigHandler.ApplyRegionalPreset(_config, type);
+        await ConfigHandler.InitRouting(_config);
         RxSchedulers.MainThreadScheduler.Schedule(async () =>
         {
             await StatusBarViewModel.RefreshRoutingsMenu();
         });
 
-        await ConfigTextHandler.SaveConfig();
-        using var downloadService = await DownloadService.CreateDownloadServiceWithCheck();
-        await new UpdateService(downloadService, _config, UpdateTaskHandler).UpdateGeoFileAll();
+        await ConfigHandler.SaveConfig(_config);
+        await new UpdateService(_config, UpdateTaskHandler).UpdateGeoFileAll();
         await Reload();
     }
 

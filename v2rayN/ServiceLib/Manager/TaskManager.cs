@@ -12,20 +12,23 @@ public class TaskManager
         _config = config;
         _updateFunc = updateFunc;
 
-        _ = Task.Run(() => AnnouncementManager.Instance.RunAsync(_config));
-        _ = Task.Run(() => GozarUpdateChecker.Instance.CheckAsync(_config));
-
-        Task.Run(ScheduledTasks);
+        _ = Task.Factory.StartNew(
+            ScheduledTasks,
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
     }
 
     private async Task ScheduledTasks()
     {
         Logging.SaveLog("Setup Scheduled Tasks");
 
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
         var numOfExecuted = 1;
-        while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
+        while (true)
         {
+            //1 minute
+            await Task.Delay(1000 * 60);
+
             //Execute once 1 minute
             try
             {
@@ -36,50 +39,6 @@ public class TaskManager
                 Logging.SaveLog("ScheduledTasks - UpdateTaskRunSubscription", ex);
             }
 
-            try
-            {
-                await AutoConnectManager.Instance.CheckAndSwitchAsync(_config);
-            }
-            catch (Exception ex)
-            {
-                Logging.SaveLog("ScheduledTasks - AutoConnectManager", ex);
-            }
-
-            try
-            {
-                await AnnouncementManager.Instance.RunAsync(_config);
-            }
-            catch (Exception ex)
-            {
-                Logging.SaveLog("ScheduledTasks - AnnouncementManager", ex);
-            }
-
-            //Execute once 6 hours
-            if (numOfExecuted % 360 == 0)
-            {
-                try
-                {
-                    await GozarUpdateChecker.Instance.CheckAsync(_config);
-                }
-                catch (Exception ex)
-                {
-                    Logging.SaveLog("ScheduledTasks - GozarUpdateChecker", ex);
-                }
-            }
-
-            //Execute once 5 minutes
-            if (numOfExecuted % 5 == 0)
-            {
-                try
-                {
-                    await TelegramChannelNotifyManager.Instance.CheckForNewPostAsync(_config);
-                }
-                catch (Exception ex)
-                {
-                    Logging.SaveLog("ScheduledTasks - TelegramChannelNotifyManager", ex);
-                }
-            }
-
             //Execute once 20 minute
             if (numOfExecuted % 20 == 0)
             {
@@ -87,7 +46,7 @@ public class TaskManager
 
                 try
                 {
-                    await ConfigTextHandler.SaveConfig();
+                    await ConfigHandler.SaveConfig(_config);
                     await ProfileExManager.Instance.SaveTo();
                 }
                 catch (Exception ex)
@@ -134,7 +93,7 @@ public class TaskManager
     private async Task UpdateTaskRunSubscription()
     {
         var updateTime = ((DateTimeOffset)DateTime.Now).ToUnixTimeSeconds();
-        var lstSubs = (await ConfigDbQuery.SubItems())?
+        var lstSubs = (await AppManager.Instance.SubItems())?
             .Where(t => t.AutoUpdateInterval > 0)
             .Where(t => updateTime - t.UpdateTime >= t.AutoUpdateInterval * 60)
             .ToList();
@@ -148,7 +107,7 @@ public class TaskManager
 
         foreach (var item in lstSubs)
         {
-            var handler = new SubscriptionHandler(_config, true, async (success, msg) =>
+            await SubscriptionHandler.UpdateProcess(_config, item.Id, true, async (success, msg) =>
             {
                 await _updateFunc?.Invoke(success, msg);
                 if (success)
@@ -156,21 +115,19 @@ public class TaskManager
                     Logging.SaveLog($"Update subscription end. {msg}");
                 }
             });
-            await handler.UpdateProcess(item.Id);
             item.UpdateTime = updateTime;
-            await ConfigDbHandler.AddSubItem(item);
+            await ConfigHandler.AddSubItem(_config, item);
             await Task.Delay(1000);
         }
     }
 
     private async Task UpdateTaskRunGeo(int hours)
     {
-        if (_config.RoutingBasicItem.AutoUpdateInterval > 0 && hours > 0 && hours % _config.RoutingBasicItem.AutoUpdateInterval == 0)
+        if (_config.GuiItem.AutoUpdateInterval > 0 && hours > 0 && hours % _config.GuiItem.AutoUpdateInterval == 0)
         {
             Logging.SaveLog("Execute update geo files");
 
-            using var downloadService = await DownloadService.CreateDownloadServiceWithCheck(_config.CheckUpdateItem.UpdateViaProxy);
-            await new UpdateService(downloadService, _config, async (success, msg) =>
+            await new UpdateService(_config, async (success, msg) =>
             {
                 await _updateFunc?.Invoke(false, msg);
             }).UpdateGeoFileAll();
@@ -179,12 +136,16 @@ public class TaskManager
 
     private async Task UpdateTaskRunCheckUpdate()
     {
+        // gozar: upstream releases are not gozar builds; never check or offer them.
+        if (!Gozar.GozarPolicy.UpstreamLinksAllowed)
+        {
+            return;
+        }
         Logging.SaveLog("Execute check update");
 
-        using var downloadService = await DownloadService.CreateDownloadServiceWithCheck(_config.CheckUpdateItem.UpdateViaProxy);
-        var updateService = new UpdateService(downloadService, _config, async (success, msg) => await Task.CompletedTask);
+        var updateService = new UpdateService(_config, async (success, msg) => await Task.CompletedTask);
 
-        var msgs = await updateService.CheckHasUpdateOnlyAll();
+        var msgs = await updateService.CheckHasUpdateOnlyAll(_config.CheckUpdateItem.CheckPreReleaseUpdate, _config.CheckUpdateItem.UpdateViaProxy);
         foreach (var msg in msgs)
         {
             await _updateFunc?.Invoke(false, msg);

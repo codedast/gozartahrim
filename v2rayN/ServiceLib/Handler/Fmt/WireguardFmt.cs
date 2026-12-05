@@ -2,9 +2,6 @@ namespace ServiceLib.Handler.Fmt;
 
 public class WireguardFmt : BaseFmt
 {
-    // wg-quick lets these keys appear more than once, each line adding to the list.
-    private static readonly HashSet<string> _repeatableKeys = new(StringComparer.OrdinalIgnoreCase) { "Address", "DNS" };
-
     public static ProfileItem? Resolve(string str, out string msg)
     {
         msg = ResUI.ConfigurationFormatIncorrect;
@@ -32,7 +29,12 @@ public class WireguardFmt : BaseFmt
         {
             var node = JsonUtils.ParseJson(finalmaskDecoded);
             item.Finalmask = node != null
-                ? JsonUtils.Serialize(node, indented: true, nullValue: true)
+                ? JsonUtils.Serialize(node, new JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                })
                 : finalmaskDecoded;
         }
         else
@@ -96,7 +98,12 @@ public class WireguardFmt : BaseFmt
         {
             var node = JsonUtils.ParseJson(item.Finalmask);
             var finalmask = node != null
-                ? JsonUtils.Serialize(node, indented: false, nullValue: true)
+                ? JsonUtils.Serialize(node, new JsonSerializerOptions
+                {
+                    WriteIndented = false,
+                    DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                })
                 : item.Finalmask;
             dicQuery.Add("fm", Utils.UrlEncode(finalmask));
         }
@@ -149,13 +156,6 @@ public class WireguardFmt : BaseFmt
                 if (commentPos >= 0)
                 {
                     value = value[..commentPos].TrimEnd();
-                }
-
-                if (_repeatableKeys.Contains(key)
-                    && currentDicRef.TryGetValue(key, out var previous)
-                    && previous.IsNotEmpty())
-                {
-                    value = value.IsNullOrEmpty() ? previous : $"{previous}, {value}";
                 }
 
                 currentDicRef[key] = value;
